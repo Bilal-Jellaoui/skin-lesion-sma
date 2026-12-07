@@ -1,0 +1,4 @@
+,image seule,moyenne image + retournée
+accuracy,0.682,0.686
+balanced_accuracy,0.667,0.66
+macro_f1,0.544,0.55

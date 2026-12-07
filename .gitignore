@@ -226,3 +226,5 @@ data/*
 !data/.gitkeep
 models/*
 !models/.gitkeep
+checkpoints/
+smoke_test/
