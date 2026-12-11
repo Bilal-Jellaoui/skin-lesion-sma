@@ -226,3 +226,7 @@ data/*
 !data/.gitkeep
 models/*
 !models/.gitkeep
+
+results/preprocessed/
+results/test_images/
+results/messages_log.jsonl
