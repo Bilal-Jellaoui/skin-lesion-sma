@@ -23,8 +23,11 @@ Branche `feature/cnn` · dossiers `notebooks/`, `models/`, `evaluation/`
 3. Ouvrir `02_cnn_training.ipynb`, **GPU T4**, *Exécuter tout*.
    - Conseillé : un premier essai avec `SMOKE_TEST = True` (≈ 2 min) pour vérifier la chaîne ;
      ses sorties vont dans `smoke_test/`, puis remettre `SMOKE_TEST = False` pour le vrai entraînement.
-   - Si Colab coupe : relancer, `RESUME = True` saute les phases déjà terminées
-     (checkpoints dans `MyDrive/skin-lesion-sma/checkpoints/`).
+   - Chaque version écrit dans `MyDrive/skin-lesion-sma/runs/<RUN_NAME>/` sans toucher au modèle
+     officiel. La section 9 compare les deux **sur la validation** ; si la nouvelle est meilleure,
+     copier ses dossiers `models/` et `results/cnn/` à la place des dossiers officiels.
+   - Si Colab coupe : relancer *Exécuter tout*. `RESUME = True` saute les phases terminées et
+     reprend une phase interrompue à la dernière époque complète.
    - Trop lent ou mémoire saturée : `BACKBONE = "mobilenetv2"` (repli prévu) ou `BATCH_SIZE = 16`.
 4. Copier `MyDrive/skin-lesion-sma/results/` dans le dépôt et le committer
    (figures, métriques, `splits.csv` : aucune image). **Ne pas committer** `data/`,
