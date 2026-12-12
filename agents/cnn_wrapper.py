@@ -1,0 +1,57 @@
+"""Enveloppe du CNN, isolée des agents. Mode mock pour tester sans modèle entraîné."""
+import json
+import zlib
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+DEFAULT_CLASSES = ["AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"]
+
+
+def _read_rgb(path: str, flip: bool) -> np.ndarray:
+    img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError(f"Image illisible : {path}")
+    if flip:
+        img = cv2.flip(img, 1)  # retournement horizontal
+    img = cv2.resize(img, (224, 224), interpolation=cv2.INTER_AREA)
+    return cv2.cvtColor(img, cv2.COLOR_BGR2RGB).astype("float32")
+
+
+class CNN:
+    """Charge le modèle UNE fois ; predict() renvoie un dict classe -> probabilité."""
+
+    def __init__(self, model_path: str, classes_path: str, mock: bool = False):
+        self.mock = mock
+        if mock:
+            self.classes = DEFAULT_CLASSES
+            return
+        import tensorflow as tf  # import tardif : lourd
+        self._tf = tf
+        self.model = tf.keras.models.load_model(model_path)
+        raw = json.loads(Path(classes_path).read_text(encoding="utf-8"))
+        self.classes = ([raw[k] for k in sorted(raw, key=int)]
+                        if isinstance(raw, dict) else list(raw))
+
+    def predict(self, image_path: str, flip: bool = False) -> dict:
+        x = _read_rgb(image_path, flip)
+        if self.mock:
+            return self._mock(image_path, flip)
+        x = self._tf.keras.applications.efficientnet.preprocess_input(x)
+        probs = self.model.predict(x[None, ...], verbose=0)[0]
+        return {c: float(p) for c, p in zip(self.classes, probs)}
+
+    def _mock(self, image_path: str, flip: bool) -> dict:
+        """Probabilités simulées déterministes ; 'ambiguous' dans le nom -> proches."""
+        stem = Path(image_path).stem.rsplit("_", 1)[0]
+        top = zlib.crc32(stem.encode()) % 7
+        second = (top + 1) % 7
+        if "ambiguous" in stem:
+            p1, p2 = (0.44, 0.30) if flip else (0.38, 0.33)
+        else:
+            p1, p2 = 0.80, 0.05
+        rest = (1.0 - p1 - p2) / 5
+        probs = [rest] * 7
+        probs[top], probs[second] = p1, p2
+        return {c: p for c, p in zip(self.classes, probs)}
