@@ -1,0 +1,152 @@
+"""Pont entre l'interface Streamlit et le systeme multi-agents (Membre 3).
+
+Contrat attendu de `agents.client.analyze_image(image_path) -> dict` (a fournir par le Membre 2) :
+
+    {
+      "valid": bool,                    # False si l'image est rejetee par le QualityAgent
+      "reason": str | None,             # motif du rejet
+      "quality_score": float,           # [0, 1]
+      "predicted_class": str,           # ex. "MEL"
+      "probabilities": {classe: p},     # 7 classes
+      "confidence_score": float,        # [0, 100]
+      "level": "Low|Medium|High",
+      "status": "CLEAR|UNCERTAIN",
+      "fired_rules": [(id, description, force), ...],   # optionnel
+      "messages_log": [ {"sender":..., "receiver":..., "performative":..., "type":...}, ... ],
+      "reanalysed": bool                # optionnel : True si une relance a eu lieu
+    }
+
+Tant que le SMA n'est pas pret, `analyze_demo` produit un resultat de demonstration
+(probabilites simulees) mais utilise le VRAI systeme flou.
+"""
+import hashlib
+
+import numpy as np
+from PIL import Image
+
+from fuzzy.fuzzy_system import compute_from_probabilities
+
+CLASSES = ["AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"]
+
+CLASS_LABELS = {
+    "AKIEC": "Kératose actinique",
+    "BCC": "Carcinome basocellulaire",
+    "BKL": "Lésion de type kératose bénigne",
+    "DF": "Dermatofibrome",
+    "MEL": "Mélanome",
+    "NV": "Naevus mélanocytaire",
+    "VASC": "Lésion vasculaire",
+}
+
+# Scenarios fixes pour la demonstration (probabilites deterministes)
+SCENARIOS = {
+    "auto": "Automatique (selon l'image)",
+    "clair": "Cas clair (CNN très sûr)",
+    "ambigu": "Cas ambigu (deux classes proches)",
+}
+_SCENARIO_PROBS = {
+    "clair": {"NV": 0.88, "MEL": 0.05, "BKL": 0.03, "BCC": 0.02, "AKIEC": 0.01, "DF": 0.005, "VASC": 0.005},
+    "ambigu": {"MEL": 0.46, "NV": 0.40, "BKL": 0.07, "BCC": 0.03, "AKIEC": 0.02, "DF": 0.01, "VASC": 0.01},
+}
+
+QUALITY_REJECT_THRESHOLD = 0.25
+
+
+def sma_available() -> bool:
+    try:
+        from agents.client import analyze_image  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+def analyze(image_path: str, demo: bool = False, scenario: str = "auto") -> dict:
+    """Utilise le SMA reel si disponible (et demo=False), sinon le mode demonstration."""
+    if not demo and sma_available():
+        from agents.client import analyze_image
+        return analyze_image(image_path)
+    return analyze_demo(image_path, scenario)
+
+
+def _quality_score(img: Image.Image) -> float:
+    """Score de nettete simple (variance du Laplacien, echelle log), ramene dans [0, 1].
+
+    Version de demonstration : le vrai score sera calcule par le QualityAgent (Membre 2).
+    """
+    gray = np.asarray(img.convert("L").resize((256, 256)), dtype=float)
+    lap = (-4 * gray[1:-1, 1:-1] + gray[:-2, 1:-1] + gray[2:, 1:-1]
+           + gray[1:-1, :-2] + gray[1:-1, 2:])
+    return float(np.clip(np.log10(1.0 + lap.var()) / 3.0, 0.0, 1.0))
+
+
+def _msg(sender, receiver, performative, msg_type):
+    return {"sender": sender, "receiver": receiver, "performative": performative, "type": msg_type}
+
+
+def _normalise(probs: dict) -> dict:
+    total = sum(probs.values())
+    return {k: v / total for k, v in probs.items()}
+
+
+def analyze_demo(image_path: str, scenario: str = "auto") -> dict:
+    """Resultat de demonstration : qualite approximee sur l'image, probabilites simulees."""
+    log = [_msg("Interface", "CoordinatorAgent", "request", "ANALYZE_IMAGE")]
+    try:
+        img = Image.open(image_path)
+        img.load()
+    except Exception:
+        return {"valid": False, "reason": "Fichier illisible ou non image", "messages_log": log}
+
+    quality = _quality_score(img)
+    log.append(_msg("CoordinatorAgent", "QualityAgent", "request", "CHECK_IMAGE"))
+    if quality < QUALITY_REJECT_THRESHOLD:
+        log.append(_msg("QualityAgent", "CoordinatorAgent", "refuse", "IMAGE_REJECTED"))
+        return {"valid": False, "reason": "Image trop floue ou trop uniforme",
+                "quality_score": quality, "messages_log": log}
+
+    with open(image_path, "rb") as f:
+        seed = int(hashlib.md5(f.read()).hexdigest()[:8], 16)
+    rng = np.random.default_rng(seed)
+
+    if scenario in _SCENARIO_PROBS:
+        probabilities = dict(_SCENARIO_PROBS[scenario])
+    else:
+        raw = rng.dirichlet(np.array([0.3, 0.3, 0.4, 0.2, 0.5, 1.5, 0.2]) * 2)
+        probabilities = {c: float(p) for c, p in zip(CLASSES, raw)}
+
+    log += [
+        _msg("QualityAgent", "CoordinatorAgent", "inform", "IMAGE_VALID"),
+        _msg("CoordinatorAgent", "ClassificationAgent", "request", "CLASSIFY"),
+        _msg("ClassificationAgent", "CoordinatorAgent", "inform", "PREDICTION_RESULT"),
+        _msg("CoordinatorAgent", "DecisionAgent", "request", "EVALUATE_CONFIDENCE"),
+    ]
+    decision = compute_from_probabilities(probabilities, quality)
+
+    reanalysed = False
+    if decision["status"] == "UNCERTAIN":
+        # Autonomie de l'agent Decision : il demande UNE reanalyse (image retournee, moyenne des probabilites)
+        reanalysed = True
+        log += [
+            _msg("DecisionAgent", "CoordinatorAgent", "request", "REANALYZE"),
+            _msg("CoordinatorAgent", "ClassificationAgent", "request", "CLASSIFY"),
+            _msg("ClassificationAgent", "CoordinatorAgent", "inform", "PREDICTION_RESULT"),
+            _msg("CoordinatorAgent", "DecisionAgent", "request", "EVALUATE_CONFIDENCE"),
+        ]
+        noise = rng.normal(0.0, 0.15, len(probabilities))
+        second = _normalise({k: v * float(np.exp(n)) for (k, v), n in zip(probabilities.items(), noise)})
+        probabilities = {k: (probabilities[k] + second[k]) / 2 for k in probabilities}
+        decision = compute_from_probabilities(probabilities, quality)
+
+    log += [
+        _msg("DecisionAgent", "CoordinatorAgent", "inform", "DECISION_RESULT"),
+        _msg("CoordinatorAgent", "Interface", "inform", "FINAL_RESULT"),
+    ]
+    predicted = max(probabilities, key=probabilities.get)
+    return {
+        "valid": True, "reason": None, "quality_score": quality,
+        "predicted_class": predicted, "probabilities": probabilities,
+        "confidence_score": decision["confidence_score"], "level": decision["level"],
+        "status": decision["status"], "fired_rules": decision["fired_rules"],
+        "p1": decision.get("p1"), "margin": decision.get("margin"),
+        "messages_log": log, "reanalysed": reanalysed, "demo": True,
+    }
