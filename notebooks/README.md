@@ -8,6 +8,7 @@ Branche `feature/cnn` · dossiers `notebooks/`, `models/`, `evaluation/`
 | `notebooks/02_cnn_training.ipynb` | EfficientNetB0 en 2 phases, évaluation, export du modèle et des prédictions |
 | `evaluation/metrics.py` | Métriques (sans TensorFlow), matrices de confusion, évaluation CLAIR / INCERTAIN |
 | `evaluation/test_metrics.py` | Tests unitaires : `pytest evaluation` |
+| `evaluation/calibration.py` | Ajustement des biais de décision par classe, appris sur la validation (compense l'effet des poids de classes sur l'accuracy) |
 | `notebooks/requirements-cnn.txt` | Dépendances de cette partie (à fusionner dans `requirements.txt`) |
 
 ## Exécution sur Google Colab
