@@ -1,0 +1,15 @@
+# Installation complete du projet :  pip install -r requirements.txt
+# (agents SMA : SPADE, OpenCV, TensorFlow ; voir requirements_agents.txt)
+-r requirements_agents.txt
+
+# Logique floue (scikit-fuzzy 0.5 a besoin de scipy et networkx)
+scikit-fuzzy
+scipy
+networkx
+
+# Interface et evaluation
+streamlit
+pandas
+pillow
+scikit-learn
+matplotlib

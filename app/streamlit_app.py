@@ -13,7 +13,7 @@ import streamlit as st
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app import ui  # noqa: E402
-from app.backend import CLASS_LABELS, SCENARIOS, analyze, sma_available  # noqa: E402
+from app.backend import CLASS_LABELS, SCENARIOS, analyze, sma_status  # noqa: E402
 from fuzzy.fuzzy_system import RULES, compute_confidence, membership_curves  # noqa: E402
 
 st.set_page_config(page_title="Lésions cutanées · SMA", page_icon="🔬", layout="wide")
@@ -57,12 +57,13 @@ st.markdown(
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.header("Paramètres")
-    real_sma = sma_available()
+    real_sma, sma_reason = sma_status()
     if real_sma:
         demo = st.toggle("Mode démonstration (sans agents)", value=False)
     else:
         demo = True
-        st.markdown('<div class="sma-badge">Agents non connectés : mode démonstration</div>',
+        st.markdown('<div class="sma-badge">Mode démonstration<br>'
+                    f'<span style="font-weight:400">{sma_reason}</span></div>',
                     unsafe_allow_html=True)
     scenario = "auto"
     if demo:
@@ -129,17 +130,21 @@ with tab_analyse:
                         'Chargez une image puis cliquez sur « Analyser l\'image ».</div>',
                         unsafe_allow_html=True)
         else:
-            st.markdown(ui.pipeline(not result.get("valid"), result.get("reanalysed", False)),
-                        unsafe_allow_html=True)
+            if not result.get("error"):
+                st.markdown(ui.pipeline(not result.get("valid"), result.get("reanalysed", False)),
+                            unsafe_allow_html=True)
             if result.get("demo"):
                 st.markdown(ui.banner("info", "Mode démonstration : probabilités simulées, "
                                               "logique floue réelle."), unsafe_allow_html=True)
 
-            if not result.get("valid"):
+            if result.get("error"):
+                st.markdown(ui.banner("bad", f"Erreur du système multi-agents : {result.get('reason')}"),
+                            unsafe_allow_html=True)
+            elif not result.get("valid"):
                 st.markdown(ui.banner("bad", f"Image rejetée par l'agent Qualité : {result.get('reason')}"),
                             unsafe_allow_html=True)
             else:
-                if result["status"] == "CLEAR":
+                if result["status"] == "CLAIR":
                     st.markdown(ui.banner("ok", "Décision CLAIRE : la confiance est suffisante."),
                                 unsafe_allow_html=True)
                 else:
@@ -213,7 +218,7 @@ with tab_flou:
                            f"Niveau : {details['level']}", bar=details["confidence_score"],
                            color=LEVEL_COLORS.get(details["level"], ui.TEAL)),
                     unsafe_allow_html=True)
-        o2.markdown(ui.kpi("Statut", "Clair" if details["status"] == "CLEAR" else "Incertain",
+        o2.markdown(ui.kpi("Statut", "Clair" if details["status"] == "CLAIR" else "Incertain",
                            "Seuil d'incertitude : 40"), unsafe_allow_html=True)
         st.write("")
         agg = pd.DataFrame({"Sortie agrégée": details["aggregated"]},

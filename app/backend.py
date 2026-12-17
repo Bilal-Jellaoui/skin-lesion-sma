@@ -10,12 +10,13 @@ Contrat attendu de `agents.client.analyze_image(image_path) -> dict` (a fournir 
       "probabilities": {classe: p},     # 7 classes
       "confidence_score": float,        # [0, 100]
       "level": "Low|Medium|High",
-      "status": "CLEAR|UNCERTAIN",
+      "status": "CLAIR|INCERTAIN",
       "fired_rules": [(id, description, force), ...],   # optionnel
       "messages_log": [ {"sender":..., "receiver":..., "performative":..., "type":...}, ... ],
       "reanalysed": bool                # optionnel : True si une relance a eu lieu
     }
 
+Le vrai SMA (agents/client.py) renvoie un autre format : `_from_client` le convertit en ce dictionnaire.
 Tant que le SMA n'est pas pret, `analyze_demo` produit un resultat de demonstration
 (probabilites simulees) mais utilise le VRAI systeme flou.
 """
@@ -52,20 +53,65 @@ _SCENARIO_PROBS = {
 QUALITY_REJECT_THRESHOLD = 0.25
 
 
-def sma_available() -> bool:
+def sma_status() -> tuple:
+    """Retourne (disponible, raison). Le SMA est utilisable si SPADE est installe
+    ET si le serveur XMPP repond (spade run)."""
     try:
+        from agents import config
         from agents.client import analyze_image  # noqa: F401
-        return True
     except Exception:
-        return False
+        return False, "SPADE non installé (ou agents non importables)"
+    import socket
+    try:
+        with socket.create_connection((config.DOMAIN, 5222), timeout=0.5):
+            return True, "Serveur XMPP détecté"
+    except OSError:
+        return False, "Serveur XMPP non démarré (commande : spade run)"
+
+
+def sma_available() -> bool:
+    return sma_status()[0]
 
 
 def analyze(image_path: str, demo: bool = False, scenario: str = "auto") -> dict:
     """Utilise le SMA reel si disponible (et demo=False), sinon le mode demonstration."""
     if not demo and sma_available():
         from agents.client import analyze_image
-        return analyze_image(image_path)
+        return _from_client(analyze_image(image_path, wait=30.0))
     return analyze_demo(image_path, scenario)
+
+
+def _read_journal(conversation_id: str) -> tuple:
+    """Journal des messages (une ligne par message envoye) + contenu du dernier DECISION_RESULT."""
+    from agents.protocol import read_log
+    entries = [e for e in read_log(conversation_id)
+               if e.get("direction") == "sent" and e.get("type") not in ("PING", "PONG")]
+    journal = [{"sender": e.get("sender"), "receiver": e.get("receiver"),
+                "performative": e.get("performative"), "type": e.get("type")} for e in entries]
+    decision = next((e.get("content", {}) for e in reversed(entries)
+                     if e.get("type") == "DECISION_RESULT"), {})
+    return journal, decision
+
+
+def _from_client(res: dict) -> dict:
+    """Convertit la reponse de agents.client.analyze_image au format de l'interface."""
+    journal, decision = _read_journal(res.get("conversation_id"))
+    kind, c = res.get("type"), res.get("content", {})
+    if kind == "FINAL_RESULT":
+        return {
+            "valid": True, "reason": None,
+            "quality_score": c["quality_score"],
+            "predicted_class": c["predicted_class"], "probabilities": c["probabilities"],
+            "confidence_score": c["confidence"], "level": c["level"], "status": c["status"],
+            "fired_rules": decision.get("fired_rules", []),
+            "p1": decision.get("p1"), "margin": decision.get("margin"),
+            "messages_log": journal, "reanalysed": bool(c.get("reanalyzed", False)),
+        }
+    if kind == "IMAGE_REJECTED":
+        return {"valid": False, "reason": c.get("reason", "image refusée"), "messages_log": journal}
+    return {"valid": False, "error": True,
+            "reason": c.get("error", "erreur inconnue du système multi-agents"),
+            "messages_log": journal}
 
 
 def _quality_score(img: Image.Image) -> float:
@@ -123,7 +169,7 @@ def analyze_demo(image_path: str, scenario: str = "auto") -> dict:
     decision = compute_from_probabilities(probabilities, quality)
 
     reanalysed = False
-    if decision["status"] == "UNCERTAIN":
+    if decision["status"] == "INCERTAIN":
         # Autonomie de l'agent Decision : il demande UNE reanalyse (image retournee, moyenne des probabilites)
         reanalysed = True
         log += [
