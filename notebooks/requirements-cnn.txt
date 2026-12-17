@@ -1,0 +1,10 @@
+# Membre 1 — données et CNN (à fusionner dans requirements.txt)
+tensorflow>=2.16        # Keras 3 inclus
+numpy
+pandas
+scikit-learn
+matplotlib
+opencv-python-headless
+pillow
+kaggle                  # téléchargement de HAM10000
+pytest                  # tests de evaluation/

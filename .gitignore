@@ -224,9 +224,15 @@ __marimo__/
 
 data/*
 !data/.gitkeep
+
 models/*
 !models/.gitkeep
 
+# CNN checkpoints and smoke tests
+checkpoints/
+smoke_test/
+
+# Generated results to ignore
 results/preprocessed/
 results/test_images/
 results/messages_log.jsonl
