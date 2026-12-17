@@ -1,0 +1,4 @@
+spade>=4.1
+opencv-python-headless
+numpy
+tensorflow>=2.15   # inutile en mode --mock-cnn
