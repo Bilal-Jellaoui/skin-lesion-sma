@@ -7,7 +7,7 @@ Entrees  : p1      = probabilite maximale du CNN            [0, 1]
            quality = score de qualite de l'image            [0, 1]
 Sortie   : confidence [0, 100], defuzzification par centroide.
 
-Statut : confidence < 40 -> UNCERTAIN ; sinon CLEAR (Medium de 40 a 70, High au-dela de 70).
+Statut : confidence < 40 -> INCERTAIN ; sinon CLAIR (Medium de 40 a 70, High au-dela de 70).
 
 Les fonctions d'appartenance et les regles sont celles du cahier des charges (section 9),
 plus 4 regles de couverture (R7 a R10) pour qu'aucune combinaison ne reste sans regle.
@@ -101,7 +101,7 @@ def compute_confidence(p1: float, margin: float, quality: float, details: bool =
     """Calcule la confiance floue.
 
     Retourne {"confidence_score": float, "level": "Low|Medium|High",
-              "status": "CLEAR|UNCERTAIN", "fired_rules": [(id, description, force), ...]}
+              "status": "CLAIR|INCERTAIN", "fired_rules": [(id, description, force), ...]}
     Avec details=True, ajoute "memberships" (degres d'appartenance) et "aggregated"
     (courbe de sortie agregee avant defuzzification), utiles pour l'explorateur flou.
     """
@@ -125,11 +125,11 @@ def compute_confidence(p1: float, margin: float, quality: float, details: bool =
         score = float(fuzz.defuzz(X_CONF, aggregated, "centroid"))
 
     if score < UNCERTAIN_THRESHOLD:
-        level, status = "Low", "UNCERTAIN"
+        level, status = "Low", "INCERTAIN"
     elif score <= HIGH_THRESHOLD:
-        level, status = "Medium", "CLEAR"
+        level, status = "Medium", "CLAIR"
     else:
-        level, status = "High", "CLEAR"
+        level, status = "High", "CLAIR"
 
     result = {
         "confidence_score": round(score, 1),
@@ -156,3 +156,24 @@ def compute_from_probabilities(probabilities: dict, quality: float) -> dict:
     result["p1"] = round(p1, 4)
     result["margin"] = round(p1 - p2, 4)
     return result
+
+
+def build_decision(content: dict) -> tuple:
+    """Applique le contrat de docs/messages.md pour EVALUATE_CONFIDENCE.
+
+    content = {"probabilities": {...}, "quality_score": float, "allow_reanalyze": bool}
+    Retourne (type_de_message, contenu) :
+      - ("REANALYZE", {"reason": ...})        si INCERTAIN et allow_reanalyze
+      - ("DECISION_RESULT", {"confidence", "level", "status", ...}) sinon
+    """
+    d = compute_from_probabilities(content["probabilities"], content["quality_score"])
+    if d["status"] == "INCERTAIN" and content.get("allow_reanalyze", False):
+        return "REANALYZE", {"reason": f"confiance faible ({d['confidence_score']})"}
+    return "DECISION_RESULT", {
+        "confidence": d["confidence_score"],
+        "level": d["level"],
+        "status": d["status"],
+        "p1": d["p1"],
+        "margin": d["margin"],
+        "fired_rules": d["fired_rules"],
+    }
