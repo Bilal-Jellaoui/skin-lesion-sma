@@ -129,44 +129,75 @@ Entrée 224 × 224 × 3 (RGB, 0–255)
 
 | | Phase 1 : tête | Phase 2 : fine-tuning |
 |---|---|---|
-| Couches entraînées | tête seule (base gelée) | tête + 40 dernières couches de la base |
-| Optimiseur | Adam, lr = 1e-3 | Adam, lr = 1e-5 |
-| Époques max. | 12 | 25 |
+| Couches entraînées | tête seule (base gelée) | **toute la base** EfficientNetB0 + tête |
+| Optimiseur | Adam, lr = 1e-3 | Adam, lr max = 1e-4 (montée progressive sur 1 époque, puis décroissance en cosinus) |
+| Époques max. | 6 | 30 (arrêt anticipé) |
+| Perte | entropie croisée, *label smoothing* 0,1 | idem |
 
 La phase 1 adapte la nouvelle tête aux caractéristiques déjà extraites par le réseau
-pré-entraîné. La phase 2 ajuste ensuite les derniers blocs convolutifs aux images
-dermatoscopiques, avec un taux d'apprentissage 100 fois plus faible pour ne pas
-détruire les connaissances acquises sur ImageNet. Les couches de *Batch
-Normalization* restent figées en mode inférence pendant le fine-tuning.
+pré-entraîné. La phase 2 ajuste ensuite **l'ensemble** du réseau aux images
+dermatoscopiques. La montée progressive du taux d'apprentissage évite de détruire les
+poids ImageNet au début du fine-tuning, et la décroissance en cosinus stabilise la fin
+de l'entraînement. Les couches de *Batch Normalization* restent figées en mode
+inférence. Le *label smoothing* (0,1) limite la surconfiance du modèle, ce qui donne
+des probabilités plus exploitables par la logique floue.
+
+> **Évolution par rapport à la première version (v1).** La v1 ne dégelait que les 40
+> dernières couches, avec un taux d'apprentissage de 1e-5 et des poids de classes
+> « balanced » complets : elle sous-apprenait (accuracy de test 0,682, F1 macro 0,544).
+> La version retenue (v2) corrige ces trois points.
 
 ### 2.3 Gestion du déséquilibre
 
-- **Poids de classes** (`balanced`) : poids_c = N / (7 × N_c). Une erreur sur une classe
-  rare coûte davantage dans la fonction de perte. Calculés sur l'ensemble
-  d'entraînement :
+- **Poids de classes atténués** : poids_c = (N / (7 × N_c))^0,5, c'est-à-dire la racine
+  carrée des poids « balanced ». Une erreur sur une classe rare coûte toujours
+  davantage, mais sans pousser le modèle à prédire les classes rares à tout prix.
+  Calculés sur l'ensemble d'entraînement :
 
   | Classe | AKIEC | BCC | BKL | DF | MEL | NV | VASC |
   |---|---|---|---|---|---|---|---|
   | Images (train) | 222 | 361 | 772 | 71 | 773 | 4 683 | 99 |
-  | Poids | 4,49 | 2,76 | 1,29 | 14,05 | 1,29 | 0,21 | 10,07 |
+  | Poids « balanced » (v1) | 4,49 | 2,76 | 1,29 | 14,05 | 1,29 | 0,21 | 10,07 |
+  | Poids retenus (racine) | 2,12 | 1,66 | 1,14 | 3,75 | 1,14 | 0,46 | 3,17 |
 
-  Une erreur sur un dermatofibrome (DF) pèse ainsi environ 67 fois plus qu'une erreur
-  sur un nævus (NV).
-- **Augmentation de données**, uniquement sur l'ensemble d'entraînement : rotations,
-  retournements horizontaux et verticaux, variations de luminosité. Ces
-  transformations ne modifient pas le diagnostic d'une lésion.
+  Une erreur sur un dermatofibrome (DF) pèse ainsi environ 8 fois plus qu'une erreur
+  sur un nævus (NV), contre 67 fois avec les poids complets.
+- **Augmentation de données**, uniquement sur l'ensemble d'entraînement :
+  retournements horizontaux et verticaux, rotations (jusqu'à ± 90°), zoom, translation
+  (10 %), variations de luminosité et de contraste (15 %). Ces transformations ne
+  modifient pas le diagnostic d'une lésion.
 
 ### 2.4 Sélection du modèle
 
 Le meilleur modèle est choisi sur le **F1 macro de validation**, et non sur
 l'accuracy, que le déséquilibre rendrait trompeuse. Nous utilisons un *early stopping*
-(patience de 4 époques), une réduction du taux d'apprentissage en cas de plateau et une
-sauvegarde du meilleur modèle (*checkpoint*) sur Google Drive. L'ensemble de test n'a
-servi à **aucun** choix pendant l'entraînement.
+(patience de 6 époques) et une sauvegarde du meilleur modèle (*checkpoint*) sur Google
+Drive. L'ensemble de test n'a servi à **aucun** choix pendant l'entraînement.
 
-Le modèle final est enregistré au format `efficientnet.keras`, avec l'ordre des classes
-(`class_names.json`) et une fiche décrivant le format d'entrée attendu
-(`model_card.json`).
+### 2.5 Ajustement des biais sur la validation
+
+Les poids de classes déplacent les frontières de décision du modèle. Pour les
+replacer au mieux, nous apprenons **un biais par classe**, ajouté aux logits, qui
+maximise le F1 macro **sur l'ensemble de validation**. Ce biais est ensuite intégré
+directement dans la couche Dense finale : le modèle exporté garde exactement le même
+format d'entrée et de sortie, et l'agent de classification n'a rien à changer.
+
+| Classe | AKIEC | BCC | BKL | DF | MEL | NV | VASC |
+|---|---|---|---|---|---|---|---|
+| Biais ajouté | −0,26 | +0,54 | +0,04 | −0,86 | −0,16 | −0,36 | +1,04 |
+
+| Validation | Avant ajustement | Après ajustement |
+|---|---|---|
+| Accuracy | 0,824 | 0,830 |
+| Balanced accuracy | 0,646 | 0,702 |
+| F1 macro | 0,657 | 0,696 |
+
+*(source : `results/cnn/bias_adjustment_val.csv`)*
+
+Le modèle final est enregistré au format `efficientnet.keras` (partagé sur Google
+Drive, pas sur GitHub), avec l'ordre des classes (`models/class_names.json`) et une
+fiche décrivant le format d'entrée attendu et les réglages d'entraînement
+(`models/model_card.json`).
 
 ---
 
@@ -176,70 +207,72 @@ Le modèle final est enregistré au format `efficientnet.keras`, avec l'ordre de
 
 *Figure : `results/cnn/learning_curves.png`*
 
-Pendant la **phase 1** (base gelée), le F1 macro de validation progresse vite mais de
-façon irrégulière, d'environ 0,37 à 0,45 : seule la petite tête de classification
-apprend. Le **fine-tuning** (à partir de la ligne en tirets) apporte une amélioration
-nette et régulière : le F1 macro de validation monte jusqu'à environ 0,54 et
-l'accuracy de validation jusqu'à environ 0,68, avant de se stabiliser. Les courbes
-d'entraînement et de validation restent proches pendant tout l'entraînement (perte
-d'environ 0,77 contre 0,85 en fin d'entraînement) : le surapprentissage est limité,
-grâce à l'augmentation de données, au dropout et à l'early stopping. Les métriques de
-validation sont même légèrement supérieures à celles d'entraînement, car les images
-d'entraînement sont augmentées (donc plus difficiles) et le dropout n'est actif qu'à
-l'entraînement. Le plateau final indique que le modèle a atteint sa capacité avec
-cette configuration.
+Pendant la **phase 1** (base gelée, 6 époques), le F1 macro de validation passe
+d'environ 0,33 à 0,49 : seule la petite tête de classification apprend. Le
+**fine-tuning complet** apporte un gain net dès les premières époques : le F1 macro de
+validation atteint **0,657** à la 6ᵉ époque de fine-tuning (accuracy de validation
+0,824), qui est le modèle retenu. Ensuite, la perte d'entraînement continue de baisser
+(0,68 → 0,54) et le F1 macro d'entraînement monte jusqu'à 0,89, alors que le F1 macro
+de validation stagne autour de 0,63-0,65 : le modèle commence à **surapprendre**.
+L'early stopping arrête l'entraînement après 12 époques de fine-tuning et restaure
+les poids de la meilleure époque.
 
 ### 3.2 Performances sur l'ensemble de test
 
 Évaluation sur les **1 502 images de test**, jamais utilisées pendant l'entraînement ni
-pour le choix du modèle.
+pour le choix du modèle ou des biais.
 
-| Métrique | Valeur |
-|---|---|
-| Accuracy | 0,682 |
-| Balanced accuracy | 0,667 |
-| Précision macro | 0,497 |
-| Rappel macro | 0,667 |
-| F1 macro | 0,544 |
-| F1 pondéré | 0,712 |
+| Métrique | v1 (rappel) | **v2 (retenue)** |
+|---|---|---|
+| Accuracy | 0,682 | **0,826** |
+| Balanced accuracy | 0,667 | **0,719** |
+| Précision macro | 0,497 | **0,697** |
+| Rappel macro | 0,667 | **0,719** |
+| F1 macro | 0,544 | **0,706** |
+| F1 pondéré | 0,712 | **0,826** |
 
-*Figure : `results/cnn/test_confusion_matrix_normalized.png` (rappel par classe sur la
+*(source : `results/cnn/test_metrics.json` et `results/cnn/test_metrics.md`)*
+
+| Classe | Précision | Rappel | F1 | Support |
+|---|---|---|---|---|
+| AKIEC | 0,673 | 0,712 | 0,692 | 52 |
+| BCC | 0,667 | 0,789 | 0,723 | 71 |
+| BKL | 0,597 | 0,683 | 0,637 | 167 |
+| DF | 0,550 | 0,550 | 0,550 | 20 |
+| MEL | 0,650 | 0,533 | 0,586 | 167 |
+| NV | 0,921 | 0,911 | 0,916 | 1 004 |
+| VASC | 0,818 | 0,857 | 0,837 | 21 |
+
+*Figures : `results/cnn/test_confusion_matrix.png` et
+`results/cnn/test_confusion_matrix_normalized.png` (rappel par classe sur la
 diagonale).*
 
-| Classe | VASC | NV | DF | BCC | AKIEC | MEL | BKL |
-|---|---|---|---|---|---|---|---|
-| Rappel | 0,86 | 0,73 | 0,70 | 0,69 | 0,63 | 0,57 | 0,49 |
+**Un modèle nettement meilleur et plus équilibré.** Par rapport à la v1, toutes les
+métriques progressent : +14 points d'accuracy, +16 points de F1 macro et surtout +20
+points de précision macro. La balanced accuracy (0,719) reste très au-dessus de celle
+d'un modèle naïf qui répondrait toujours « NV » (1/7 ≈ 0,14), et l'accuracy (0,826)
+dépasse désormais clairement la sienne (≈ 0,67).
 
-**Les classes rares sont bien détectées.** Grâce aux poids de classes, le modèle
-reconnaît 86 % des lésions vasculaires et 70 % des dermatofibromes, alors que ces deux
-classes représentent moins de 3 % des images. La balanced accuracy (0,667) et le rappel
-macro (0,667) montrent que le modèle traite les sept classes de façon équilibrée : un
-modèle naïf qui répondrait toujours « NV » n'obtiendrait qu'une balanced accuracy de
-1/7 ≈ 0,14.
+**Le compromis précision / rappel est rééquilibré.** Avec les poids « balanced », la
+v1 prédisait trop souvent les classes rares (précision macro 0,50 pour un rappel macro
+de 0,67) et classait 14 % des nævus comme mélanomes. Avec les poids atténués et
+l'ajustement des biais, précision et rappel macro sont proches (0,70 et 0,72), et
+seuls **3 % des nævus** (30 sur 1 004) sont classés MEL. NV atteint un F1 de 0,92.
 
-**Le prix à payer est la précision.** Les poids de classes poussent le modèle à
-prédire plus souvent les classes rares, ce qui crée des faux positifs. C'est
-l'origine de l'écart entre le rappel macro (0,667) et la précision macro (0,497).
-L'effet est le plus visible sur NV : 14 % des nævus sont classés MEL. NV représentant
-environ deux tiers du jeu de test, ces erreurs sont de l'ordre de la centaine d'images,
-soit à peu près autant que les mélanomes correctement détectés. La précision de la
-classe MEL est donc faible. Pour la même raison, l'accuracy (0,682) ne dépasse que de
-peu celle du modèle naïf (≈ 0,67) : le modèle accepte de se tromper sur une partie des
-NV pour ne pas ignorer les classes minoritaires. Ce compromis est voulu, mais il doit
-être lu avec la balanced accuracy et le F1 macro, pas avec l'accuracy seule.
-
-**Les confusions se concentrent entre lésions pigmentées.** Les erreurs principales
-sont BKL → MEL (22 %), MEL → NV (15 %), NV → MEL (14 %) et MEL → BKL (13 %). Ces trois
-classes de lésions pigmentées se ressemblent beaucoup en dermatoscopie, et ce sont
-aussi les confusions les plus fréquentes chez les dermatologues. Le mélanome reste
-une classe difficile, avec un rappel de 0,57, et BKL est la classe la moins bien
-reconnue (0,49). À l'inverse, les lésions vasculaires, très distinctes par leur
-couleur rouge-violacée, sont les mieux classées.
+**Les confusions se concentrent toujours entre lésions pigmentées.** Les erreurs
+principales sont MEL → NV (28 % des mélanomes, 46 images), BKL → NV (16 %) et
+MEL → BKL (12 %). Ces classes se ressemblent beaucoup en dermatoscopie, et ce sont
+aussi les confusions les plus fréquentes chez les dermatologues. Le **mélanome reste la
+classe la plus difficile** (rappel 0,53) : c'est le point faible principal du modèle,
+et le plus important cliniquement. DF, avec seulement 20 images de test, a un F1 de
+0,55 qui reste peu stable. À l'inverse, les lésions vasculaires (F1 0,84) et les
+nævus sont les mieux classés.
 
 **Lien avec le système multi-agents.** Ces résultats justifient le rôle du
 DecisionAgent : sur les cas ambigus, notamment entre MEL, NV et BKL, les probabilités
 sont proches. La logique floue peut alors signaler un résultat INCERTAIN plutôt que de
-présenter une prédiction fragile comme certaine.
+présenter une prédiction fragile comme certaine, ce qui compense en partie le rappel
+limité sur le mélanome.
 
 ### 3.3 Effet de la réanalyse (image retournée)
 
@@ -249,29 +282,29 @@ probabilités. Appliqué à tout l'ensemble de test :
 
 | Métrique | Image seule | Moyenne image + retournée | Écart |
 |---|---|---|---|
-| Accuracy | 0,682 | 0,686 | +0,004 |
-| Balanced accuracy | 0,667 | 0,660 | −0,007 |
-| F1 macro | 0,544 | 0,550 | +0,006 |
+| Accuracy | 0,826 | 0,828 | +0,002 |
+| Balanced accuracy | 0,719 | 0,728 | +0,009 |
+| F1 macro | 0,706 | 0,710 | +0,004 |
 
 *(source : `results/cnn/reanalysis_flip_effect.csv`)*
 
-Appliquée systématiquement à toutes les images, la moyenne avec l'image retournée ne
-change presque rien : moins d'un point de pourcentage, dans un sens ou dans l'autre
-selon la métrique. Le modèle, entraîné avec des retournements aléatoires, est déjà
-presque insensible à cette transformation. La réanalyse n'est donc pas un moyen
-d'améliorer les performances globales. C'est ce qui justifie de la **réserver aux cas
-INCERTAINS**, comme le prévoit le scénario du système multi-agents : elle coûte une
-seule inférence supplémentaire (≈ 0,1 s) et sert à vérifier la stabilité de la
-prédiction quand le DecisionAgent doute, pas à corriger le modèle. Son intérêt réel
-se mesure sur le sous-ensemble des images jugées INCERTAINES, dans l'évaluation de la
-logique floue.
+Appliquée systématiquement à toutes les images, la moyenne avec l'image retournée
+n'apporte qu'un gain très faible (moins d'un point de pourcentage). Le modèle,
+entraîné avec des retournements aléatoires, est déjà presque insensible à cette
+transformation. La réanalyse n'est donc pas un moyen d'améliorer les performances
+globales. C'est ce qui justifie de la **réserver aux cas INCERTAINS**, comme le prévoit
+le scénario du système multi-agents : elle coûte une seule inférence supplémentaire
+(≈ 0,1 s) et sert à vérifier la stabilité de la prédiction quand le DecisionAgent
+doute, pas à corriger le modèle. Son intérêt réel se mesure sur le sous-ensemble des
+images jugées INCERTAINES, dans l'évaluation de la logique floue.
 
 ### 3.4 Lien avec la logique floue
 
 Les probabilités du CNN sur les ensembles de validation et de test sont exportées
-(`val_predictions.csv`, `test_predictions.csv`), avec la probabilité maximale p1 et
-la marge p1 − p2, qui sont les entrées du système d'inférence floue. Le système flou
-est calibré sur la validation et évalué sur le test.
+(`results/cnn/val_predictions.csv`, `results/cnn/test_predictions.csv`), avec la
+probabilité maximale p1 et la marge p1 − p2, qui sont les entrées du système
+d'inférence floue. Le format des colonnes est inchangé par rapport à la v1. Le
+système flou est calibré sur la validation et évalué sur le test.
 
 ---
 
@@ -288,11 +321,14 @@ est calibré sur la validation et évalué sur le test.
   par histopathologie ; les autres le sont par suivi ou consensus d'experts.
 - **Image seule.** Le modèle ignore le contexte clinique (âge, localisation,
   évolution), que le dermatologue utilise.
-- **Précision faible sur les classes minoritaires.** Les poids de classes
-  « balanced » favorisent le rappel au détriment de la précision (0,50 en macro).
-  Pistes d'amélioration : poids de classes atténués (racine carrée des poids actuels),
-  ajustement des seuils de décision sur la validation, plus d'époques de fine-tuning ou
-  un modèle plus grand (EfficientNetB3) avec une résolution d'entrée plus élevée.
+- **Rappel limité sur le mélanome.** Près de 28 % des mélanomes du test sont classés
+  NV. Pistes d'amélioration : entraînement plus long avec mixup et moyenne des poids
+  (version v3 en cours d'évaluation), un modèle plus grand (EfficientNetB3) avec une
+  résolution d'entrée plus élevée, ou un seuil de décision spécifique au mélanome
+  privilégiant le rappel.
+- **Surapprentissage rapide.** Le fine-tuning complet surapprend après environ 6
+  époques ; l'early stopping le contrôle, mais une régularisation plus forte pourrait
+  aider.
 - **Usage.** Ce travail est strictement académique et **ne constitue en aucun cas un
   outil de diagnostic médical**.
 

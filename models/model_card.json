@@ -1,0 +1,65 @@
+{
+  "model_file": "efficientnet.keras",
+  "backbone": "efficientnetb0",
+  "classes": [
+    "AKIEC",
+    "BCC",
+    "BKL",
+    "DF",
+    "MEL",
+    "NV",
+    "VASC"
+  ],
+  "input": {
+    "shape": [
+      224,
+      224,
+      3
+    ],
+    "color": "RGB",
+    "dtype": "float32",
+    "value_range": [
+      0,
+      255
+    ],
+    "resize": "bilinéaire avec anti-crénelage",
+    "normalization": "incluse dans le modèle, ne pas normaliser avant l'appel"
+  },
+  "output": "softmax, 7 probabilités dans l'ordre de 'classes'",
+  "training": {
+    "seed": 42,
+    "split": "par lesion_id, 70/15/15 (data/splits.csv)",
+    "run": "v2",
+    "epochs_head": 6,
+    "epochs_finetune": 30,
+    "lr_head": 0.001,
+    "lr_finetune_peak": 0.0001,
+    "unfreeze_last_n": "all",
+    "loss": "crossentropy",
+    "label_smoothing": 0.1,
+    "class_weights": "balanced ** 0.5",
+    "logit_bias": {
+      "AKIEC": -0.257,
+      "BCC": 0.543,
+      "BKL": 0.043,
+      "DF": -0.857,
+      "MEL": -0.157,
+      "NV": -0.357,
+      "VASC": 1.043
+    },
+    "logit_bias_objective": "macro_f1 (validation)",
+    "smoke_test": false
+  },
+  "test_metrics": {
+    "accuracy": 0.8256,
+    "balanced_accuracy": 0.7192,
+    "macro_f1": 0.7057,
+    "macro_precision": 0.6965,
+    "macro_recall": 0.7192
+  },
+  "versions": {
+    "tensorflow": "2.21.0",
+    "keras": "3.15.1"
+  },
+  "disclaimer": "Projet académique — ne constitue pas un diagnostic médical."
+}
