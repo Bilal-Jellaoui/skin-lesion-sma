@@ -65,7 +65,7 @@ Tous les messages échangés sont journalisés dans `results/messages_log.jsonl`
 ```bash
 python tests/test_fuzzy.py                         # logique floue et contrat avec le coordinateur
 python -m agents.demo_scenarios                    # 6 scénarios du cahier des charges (SMA)
-python -m evaluation.eval_fuzzy results/test_predictions.csv   # couverture / exactitude de la décision floue
+python -m evaluation.eval_fuzzy --val results/cnn/val_predictions.csv --test results/cnn/test_predictions.csv   # décision floue
 ```
 
 ## Structure du dépôt

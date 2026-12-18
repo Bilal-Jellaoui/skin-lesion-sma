@@ -19,4 +19,8 @@ for f in files:
 for name, v in (("netteté", sharp), ("luminosité", bright)):
     p = np.percentile(v, [1, 5, 25, 50, 75, 95, 99])
     print(f"{name:11s} p1/p5/p25/p50/p75/p95/p99 =", np.round(p, 1))
-print("Proposition : BLUR_MIN ~ p1 de la netteté ; DARK_MIN ~ p1 de la luminosité.")
+scores = [compute_metrics(cv2.imread(str(f)))["score"] for f in files]
+print("score qualité p1/p5/p25/p50/p75/p95/p99 =",
+      np.round(np.percentile(scores, [1, 5, 25, 50, 75, 95, 99]), 2))
+print("Mesures faites en 224 x 224. Proposition : BLUR_MIN ~ p1 de la netteté ; "
+      "DARK_MIN ~ p1 de la luminosité ; SHARP_REF ~ médiane de la netteté.")
