@@ -13,20 +13,41 @@ from agents.protocol import INFORM, REFUSE, recv, reply
 
 ALLOWED_EXT = {".jpg", ".jpeg", ".png", ".bmp"}
 # Seuils de départ : à calibrer avec agents/calibrate_quality.py sur HAM10000
-BLUR_MIN = float(os.getenv("BLUR_MIN", "15"))      # variance du Laplacien
+#
+# Toutes les mesures sont faites sur l'image redimensionnée en 224 x 224 (celle que voit
+# le CNN), comme les statistiques de l'EDA (results/eda/quality_stats.csv). Sur HAM10000,
+# variance du Laplacien : p1 = 21, p5 = 29, p50 = 80 ; luminosité : p1 = 115, p50 = 162.
+# Mesurer en pleine résolution (600 x 450) donnait des valeurs bien plus faibles : les
+# images réelles risquaient d'être refusées comme floues et le score qualité ne dépassait
+# presque jamais 0,6, si bien que la logique floue ne pouvait jamais conclure High.
+BLUR_MIN = float(os.getenv("BLUR_MIN", "10"))      # variance du Laplacien (< p1 du jeu)
 DARK_MIN = float(os.getenv("DARK_MIN", "40"))      # luminosité moyenne (0-255)
 BRIGHT_MAX = float(os.getenv("BRIGHT_MAX", "235"))
-SHARP_REF = 150.0                                   # netteté jugée "bonne"
+SHARP_REF = 80.0          # netteté médiane de HAM10000 : au-delà, netteté jugée "bonne"
+BRIGHT_REF = 160.0        # luminosité médiane de HAM10000 (images dermatoscopiques claires)
+BRIGHT_TOL = 110.0        # écart de luminosité qui ramène le score de luminosité à 0
+INPUT_SIZE = (224, 224)
 MIN_SIDE = 64
 
 
+def resize_input(img_bgr: np.ndarray) -> np.ndarray:
+    """Redimensionne en 224 x 224 (même interpolation que l'EDA)."""
+    return cv2.resize(img_bgr, INPUT_SIZE, interpolation=cv2.INTER_AREA)
+
+
 def compute_metrics(img_bgr: np.ndarray) -> dict:
-    """Netteté (variance du Laplacien), luminosité moyenne et score qualité [0,1]."""
+    """Netteté (variance du Laplacien), luminosité moyenne et score qualité [0,1].
+
+    Calculés sur l'image 224 x 224 : les seuils sont ainsi comparables aux
+    statistiques de l'EDA, quelle que soit la taille d'origine de l'image.
+    """
+    if img_bgr.shape[:2] != INPUT_SIZE[::-1]:
+        img_bgr = resize_input(img_bgr)
     gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
     sharpness = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     brightness = float(gray.mean())
     sharp_s = min(sharpness / SHARP_REF, 1.0)
-    bright_s = 1.0 - min(abs(brightness - 130.0) / 130.0, 1.0)
+    bright_s = 1.0 - min(abs(brightness - BRIGHT_REF) / BRIGHT_TOL, 1.0)
     score = round(0.6 * sharp_s + 0.4 * bright_s, 4)
     return {"sharpness": sharpness, "brightness": brightness, "score": score}
 
@@ -48,7 +69,8 @@ def check_image(path: str, conversation_id: str) -> dict:
     h, w = img.shape[:2]
     if min(h, w) < MIN_SIDE:
         return {"ok": False, "reason": f"Image trop petite ({w}x{h})"}
-    m = compute_metrics(img)
+    small = resize_input(img)
+    m = compute_metrics(small)
     if m["brightness"] < DARK_MIN:
         return {"ok": False, "reason": f"Image trop sombre (luminosité {m['brightness']:.0f})"}
     if m["brightness"] > BRIGHT_MAX:
@@ -58,7 +80,7 @@ def check_image(path: str, conversation_id: str) -> dict:
     out_dir = Path(config.PREPROC_DIR)
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / f"{Path(path).stem}_{conversation_id[:8]}.png"
-    cv2.imwrite(str(out), cv2.resize(img, (224, 224), interpolation=cv2.INTER_AREA))
+    cv2.imwrite(str(out), small)
     return {"ok": True, "quality_score": m["score"], "preprocessed_path": str(out)}
 
 

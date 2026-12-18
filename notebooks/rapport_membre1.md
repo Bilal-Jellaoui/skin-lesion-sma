@@ -174,6 +174,29 @@ l'accuracy, que le déséquilibre rendrait trompeuse. Nous utilisons un *early s
 (patience de 6 époques) et une sauvegarde du meilleur modèle (*checkpoint*) sur Google
 Drive. L'ensemble de test n'a servi à **aucun** choix pendant l'entraînement.
 
+**Version retenue : v2.** Une version v3 (45 époques, mixup, moyenne glissante des
+poids) a été entraînée puis comparée à la v2 **sur la validation** :
+
+| Validation (1 532 images) | v2 (retenue) | v3 |
+|---|---|---|
+| Accuracy | 0,830 | 0,843 |
+| Balanced accuracy | 0,702 | 0,685 |
+| F1 macro | 0,696 | 0,724 |
+
+La v3 gagne en F1 macro et en accuracy, mais perd en balanced accuracy (rappel moyen
+par classe). Les écarts sont faibles au regard du petit nombre d'images des classes
+rares (22 VASC, 24 DF en validation) : les deux versions sont donc jugées
+équivalentes. Nous gardons la v2, plus simple (ni mixup ni moyenne des poids) et déjà
+intégrée au système multi-agents, et parce que la balanced accuracy est la métrique la
+plus sensible aux classes rares. Par transparence : les scores de test de la v3 ont
+été calculés (accuracy 0,816, balanced accuracy 0,660, F1 macro 0,681), mais ils n'ont
+pas servi au choix.
+
+**Reproduire la v2.** Le notebook `02_cnn_training.ipynb` de la branche contient le
+code de la v3. Le code exact de la v2 est celui du commit `81e7d83` :
+`git checkout 81e7d83 -- notebooks/02_cnn_training.ipynb`. Ses réglages sont aussi
+consignés dans `models/model_card.json`.
+
 ### 2.5 Ajustement des biais sur la validation
 
 Les poids de classes déplacent les frontières de décision du modèle. Pour les
@@ -323,7 +346,7 @@ système flou est calibré sur la validation et évalué sur le test.
   évolution), que le dermatologue utilise.
 - **Rappel limité sur le mélanome.** Près de 28 % des mélanomes du test sont classés
   NV. Pistes d'amélioration : entraînement plus long avec mixup et moyenne des poids
-  (version v3 en cours d'évaluation), un modèle plus grand (EfficientNetB3) avec une
+  (essayé en v3 : pas de gain net sur la validation, voir 2.4), un modèle plus grand (EfficientNetB3) avec une
   résolution d'entrée plus élevée, ou un seuil de décision spécifique au mélanome
   privilégiant le rappel.
 - **Surapprentissage rapide.** Le fine-tuning complet surapprend après environ 6

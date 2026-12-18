@@ -1,4 +1,4 @@
 spade>=4.1
 opencv-python-headless
 numpy
-tensorflow>=2.15   # inutile en mode --mock-cnn
+tensorflow>=2.21   # Keras 3 ; modele entraine avec TF 2.21 / Keras 3.15 (inutile en mode --mock-cnn)
