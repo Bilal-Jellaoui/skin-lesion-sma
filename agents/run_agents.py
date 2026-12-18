@@ -21,12 +21,12 @@ def build_agents(mock_cnn: bool, mock_decision: bool) -> dict:
     else:
         from agents.decision_agent import DecisionAgent as Decision  # Membre 3
     return {
+        "coordinator": CoordinatorAgent(config.COORDINATOR_JID, config.PASSWORD),
         "decision": Decision(config.DECISION_JID, config.PASSWORD),
         "quality": QualityAgent(config.QUALITY_JID, config.PASSWORD),
         "classification": ClassificationAgent(config.CLASSIFICATION_JID,
                                               config.PASSWORD, mock=mock_cnn),
-        "coordinator": CoordinatorAgent(config.COORDINATOR_JID, config.PASSWORD),
-    }
+        }
 
 
 async def main(mock_cnn: bool, mock_decision: bool):
