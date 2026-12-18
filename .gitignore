@@ -227,6 +227,8 @@ data/*
 
 models/*
 !models/.gitkeep
+!models/model_card.json
+!models/class_names.json
 
 # CNN checkpoints and smoke tests
 checkpoints/

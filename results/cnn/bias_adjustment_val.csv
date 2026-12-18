@@ -1,0 +1,4 @@
+,"validation, avant","validation, après"
+accuracy,0.824,0.83
+balanced_accuracy,0.646,0.702
+macro_f1,0.657,0.696
