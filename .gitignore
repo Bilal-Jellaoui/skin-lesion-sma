@@ -236,3 +236,5 @@ smoke_test/
 results/preprocessed/
 results/test_images/
 results/messages_log.jsonl
+
+server.db*

@@ -22,28 +22,43 @@ X_UNIT = np.linspace(0.0, 1.0, 101)
 X_CONF = np.linspace(0.0, 100.0, 1001)
 
 # ----------------------------------------------------------------------------
-# Fonctions d'appartenance (valeurs de depart : a calibrer apres les tests)
+# Fonctions d'appartenance
+#
+# Valeurs CALIBREES sur la validation du CNN (results/cnn/val_predictions.csv) :
+# on a releve l'exactitude du CNN par tranche de p1 et de marge, puis place les
+# ensembles "Low / Medium / High" la ou l'exactitude change (p1 < 0.5 : environ 40 % de
+# reussite ; p1 > 0.9 : environ 97 %). Le Test n'a pas servi a choisir ces valeurs.
+# A RE-VERIFIER si le modele change : python -m evaluation.eval_fuzzy --val ... --test ...
+#
+# trapmf = [a, b, c, d] (trapeze)   trimf = [a, b, c] (triangle)
 # ----------------------------------------------------------------------------
-MF_P1 = {
-    "low": fuzz.trapmf(X_UNIT, [0.0, 0.0, 0.3, 0.5]),
-    "medium": fuzz.trimf(X_UNIT, [0.3, 0.55, 0.8]),
-    "high": fuzz.trapmf(X_UNIT, [0.6, 0.8, 1.0, 1.0]),
+MF_PARAMS = {
+    "p1": {"low": ("trap", [0.0, 0.0, 0.4, 0.6]),
+           "medium": ("tri", [0.4, 0.6, 0.85]),
+           "high": ("trap", [0.7, 0.9, 1.0, 1.0])},
+    "margin": {"small": ("trap", [0.0, 0.0, 0.1, 0.3]),
+               "medium": ("tri", [0.15, 0.4, 0.65]),
+               "large": ("trap", [0.5, 0.8, 1.0, 1.0])},
+    "quality": {"poor": ("trap", [0.0, 0.0, 0.2, 0.4]),
+                "acceptable": ("tri", [0.2, 0.5, 0.8]),
+                "good": ("trap", [0.6, 0.8, 1.0, 1.0])},
+    "confidence": {"low": ("trap", [0, 0, 20, 45]),
+                   "medium": ("tri", [30, 55, 80]),
+                   "high": ("trap", [65, 85, 100, 100])},
 }
-MF_MARGIN = {
-    "small": fuzz.trapmf(X_UNIT, [0.0, 0.0, 0.1, 0.25]),
-    "medium": fuzz.trimf(X_UNIT, [0.1, 0.3, 0.5]),
-    "large": fuzz.trapmf(X_UNIT, [0.35, 0.55, 1.0, 1.0]),
-}
-MF_QUALITY = {
-    "poor": fuzz.trapmf(X_UNIT, [0.0, 0.0, 0.2, 0.4]),
-    "acceptable": fuzz.trimf(X_UNIT, [0.2, 0.5, 0.8]),
-    "good": fuzz.trapmf(X_UNIT, [0.6, 0.8, 1.0, 1.0]),
-}
-MF_CONF = {
-    "low": fuzz.trapmf(X_CONF, [0, 0, 20, 45]),
-    "medium": fuzz.trimf(X_CONF, [30, 55, 80]),
-    "high": fuzz.trapmf(X_CONF, [65, 85, 100, 100]),
-}
+
+
+def _build(universe, spec: dict) -> dict:
+    out = {}
+    for name, (kind, abc) in spec.items():
+        out[name] = fuzz.trapmf(universe, abc) if kind == "trap" else fuzz.trimf(universe, abc)
+    return out
+
+
+MF_P1 = _build(X_UNIT, MF_PARAMS["p1"])
+MF_MARGIN = _build(X_UNIT, MF_PARAMS["margin"])
+MF_QUALITY = _build(X_UNIT, MF_PARAMS["quality"])
+MF_CONF = _build(X_CONF, MF_PARAMS["confidence"])
 
 UNCERTAIN_THRESHOLD = 40.0
 HIGH_THRESHOLD = 70.0
