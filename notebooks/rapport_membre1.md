@@ -297,7 +297,36 @@ sont proches. La logique floue peut alors signaler un résultat INCERTAIN plutô
 présenter une prédiction fragile comme certaine, ce qui compense en partie le rappel
 limité sur le mélanome.
 
-### 3.3 Effet de la réanalyse (image retournée)
+### 3.3 Analyse des erreurs
+
+*(source : `results/cnn/error_analysis.md`, généré par `python -m evaluation.error_analysis` ;
+figure : `results/cnn/error_examples.png`)*
+
+| vraie \ prédite | AKIEC | BCC | BKL | DF | MEL | NV | VASC |
+|---|---|---|---|---|---|---|---|
+| **AKIEC** (52) | **37** | 3 | 6 | 3 | 2 | 1 | 0 |
+| **BCC** (71) | 6 | **56** | 4 | 2 | 0 | 2 | 1 |
+| **BKL** (167) | 5 | 7 | **114** | 1 | 13 | 26 | 1 |
+| **DF** (20) | 2 | 1 | 2 | **11** | 1 | 3 | 0 |
+| **MEL** (167) | 4 | 7 | 20 | 1 | **89** | 46 | 0 |
+| **NV** (1 004) | 1 | 10 | 44 | 2 | 30 | **915** | 2 |
+| **VASC** (21) | 0 | 0 | 1 | 0 | 2 | 0 | **18** |
+
+Le modèle fait 262 erreurs sur 1 502 images (17,4 %). Les cinq confusions principales,
+**MEL → NV (46)**, NV → BKL (44), NV → MEL (30), BKL → NV (26) et MEL → BKL (20), regroupent
+63 % des erreurs. Elles opposent toutes des lésions pigmentées que la dermatoscopie distingue
+mal (asymétrie, réseau pigmentaire et couleurs proches). La confusion la plus grave est
+MEL → NV : **28 % des mélanomes** sont présentés comme des nævus bénins.
+
+Sur ces 46 mélanomes classés NV, 18 sont déjà signalés INCERTAIN par la logique floue, 7 de
+plus le sont par le filet de sécurité mélanome (section 3.5), et **21 restent rendus CLAIR** :
+ce sont les erreurs dangereuses. Les plus « sûres » d'entre elles (par exemple ISIC_0025783,
+p1 = 0,94, p(MEL) = 0,02) montrent que le modèle peut se tromper avec assurance : aucun
+mécanisme fondé sur ses seules probabilités ne les rattrape. Les classes rares (DF : 20 images,
+VASC : 21) ont trop peu d'images de test pour conclure classe par classe : une ou deux images
+changent leur score de 5 à 10 points.
+
+### 3.4 Effet de la réanalyse (image retournée)
 
 Le scénario « résultat incertain » du système multi-agents relance la classification
 sur l'image retournée horizontalement et fait la moyenne des deux jeux de
@@ -321,7 +350,84 @@ le scénario du système multi-agents : elle coûte une seule inférence supplé
 doute, pas à corriger le modèle. Son intérêt réel se mesure sur le sous-ensemble des
 images jugées INCERTAINES, dans l'évaluation de la logique floue.
 
-### 3.4 Lien avec la logique floue
+### 3.5 Filet de sécurité mélanome
+
+Pour réduire les mélanomes rendus comme sûrs et bénins, nous avons ajouté une règle au
+DecisionAgent : **si p(MEL) ≥ 0,15 alors que la classe prédite est une autre, le statut passe à
+INCERTAIN** (« mélanome possible, révision conseillée »), sans changer la classe prédite. Le
+seuil a été choisi **sur la validation** avec un critère fixé à l'avance (le plus haut seuil qui
+alerte sur au moins 85 % des mélanomes), puis vérifié sur le test
+(`python -m evaluation.melanoma_safety_net`).
+
+| | Sans filet | Filet 0,15 |
+|---|---|---|
+| Mélanomes alertés (validation) | 63,0 % | 89,0 % |
+| Mélanomes alertés (test) | 53,3 % | 79,0 % |
+| Autres images alertées à tort (test) | 3,6 % | 17,7 % |
+| Images INCERTAIN au total (test) | 21,8 % | 28,4 % |
+| Mélanomes rendus CLAIR et non MEL (test) | 37 / 167 | 26 / 167 |
+
+Le gain est réel mais plus faible sur le test que sur la validation (79 % contre 89 %), et il se
+paie par 6,6 points d'images INCERTAIN en plus. Ce compromis privilégie le rappel du mélanome,
+ce qui a du sens pour la classe la plus grave ; ce n'est pas un outil médical.
+
+### 3.6 Moyenne de deux modèles (v2 + v3)
+
+Le cahier des charges prévoit en option un second agent de classification. Nous avons testé,
+sans réentraîner, la moyenne des probabilités de la v2 et de la v3, avec une règle fixée à
+l'avance : l'intégrer seulement si elle dépasse la v2 d'au moins 1 point de balanced accuracy
+**et** de F1 macro sur la validation (`python -m evaluation.ensemble_v2_v3`).
+
+| Validation | v2 | v3 | Moyenne v2 + v3 |
+|---|---|---|---|
+| Accuracy | 0,830 | 0,843 | 0,841 |
+| Balanced accuracy | 0,702 | 0,685 | 0,699 |
+| F1 macro | 0,696 | 0,724 | 0,713 |
+
+La moyenne gagne 1,6 point de F1 macro mais perd 0,4 point de balanced accuracy : la règle
+n'est pas remplie et **le second agent n'est pas intégré** (il doublerait aussi le temps de
+classification). Pour information, la moyenne fait 0,818 / 0,687 / 0,694 sur le test, sous la
+v2 seule.
+
+### 3.7 Test de dégradation (entrée « qualité »)
+
+L'évaluation floue sur les fichiers de prédictions fixe la qualité à 0,8. Pour vérifier que
+l'entrée « qualité » sert vraiment, 150 images de test ont été floutées progressivement (flou
+gaussien en 600 × 450), puis passées dans la même chaîne que les agents : QualityAgent, CNN v2,
+logique floue (`python -m evaluation.degradation_test`).
+
+| Flou (sigma) | 0 | 0,5 | 1 | 1,5 | 2 | 2,5 |
+|---|---|---|---|---|---|---|
+| Refusées par le QualityAgent | 0 % | 0 % | 2 % | 35 % | 67 % | 86 % |
+| Score qualité moyen | 0,78 | 0,74 | 0,59 | 0,49 | 0,43 | 0,39 |
+| Confiance floue moyenne (acceptées) | 59,6 | 57,0 | 51,2 | 49,2 | 45,7 | 50,3 |
+| Même confiance avec qualité fixée à 0,8 | 66,2 | 66,1 | 65,5 | 63,0 | 55,7 | 63,3 |
+| Images INCERTAIN (acceptées) | 24 % | 25 % | 25 % | 31 % | 39 % | 33 % |
+| Exactitude du CNN (acceptées) | 79 % | 80 % | 80 % | 74 % | 74 % | 71 % |
+
+*(figure : `results/fuzzy/degradation.png`)*
+
+Jusqu'à un flou de 1, le CNN reste aussi exact (80 %) et la confiance à qualité fixée ne bouge
+pas : **la baisse de confiance (59,6 → 51,2) vient de l'entrée « qualité »**, qui joue donc son
+rôle de prudence. Au-delà, le QualityAgent refuse la plupart des images, et les quelques images
+encore acceptées (les plus nettes au départ) ne permettent plus de conclure : les colonnes à
+partir de 2,5 reposent sur peu d'images. Le seuil de flou (netteté < 10) est assez strict : un
+léger flou de bougé (sigma 1,5) fait déjà refuser un tiers des images.
+
+### 3.8 Test complet et temps d'analyse
+
+Le système complet (4 agents SPADE, vrai CNN v2) a été testé sur les images de la démo
+(`docs/demo/README.md`, `python -m evaluation.end_to_end`) : 14 images de test (2 par classe),
+un cas ambigu, un cas « filet mélanome », 3 images déformées (floue, sombre, surexposée) et un
+fichier non image. **Les 20 réponses sont conformes** : 16 analyses (dont 14 bonnes classes) et
+4 rejets avec un motif clair. Le cas ambigu déclenche bien une seule réanalyse.
+
+**Temps d'analyse :** 0,36 s en moyenne par image, 0,85 s au maximum (0,71 s avec réanalyse,
+0,15 s pour un rejet), mesurés vus de l'interface ; le chargement du modèle (5,5 s) n'a lieu
+qu'une fois. L'exigence de moins de 10 secondes est largement respectée (mesure faite sur
+processeur, sans GPU).
+
+### 3.9 Lien avec la logique floue
 
 Les probabilités du CNN sur les ensembles de validation et de test sont exportées
 (`results/cnn/val_predictions.csv`, `results/cnn/test_predictions.csv`), avec la
@@ -345,13 +451,19 @@ système flou est calibré sur la validation et évalué sur le test.
 - **Image seule.** Le modèle ignore le contexte clinique (âge, localisation,
   évolution), que le dermatologue utilise.
 - **Rappel limité sur le mélanome.** Près de 28 % des mélanomes du test sont classés
-  NV. Pistes d'amélioration : entraînement plus long avec mixup et moyenne des poids
+  NV. Le filet de sécurité (section 3.5) en signale une partie comme INCERTAIN, mais 26 des 167
+  mélanomes du test restent rendus CLAIR avec une autre classe. Pistes d'amélioration : entraînement plus long avec mixup et moyenne des poids
   (essayé en v3 : pas de gain net sur la validation, voir 2.4), un modèle plus grand (EfficientNetB3) avec une
   résolution d'entrée plus élevée, ou un seuil de décision spécifique au mélanome
   privilégiant le rappel.
 - **Surapprentissage rapide.** Le fine-tuning complet surapprend après environ 6
   époques ; l'early stopping le contrôle, mais une régularisation plus forte pourrait
   aider.
+- **Seuil de flou strict.** Un léger flou (sigma 1,5) fait refuser un tiers des images (section
+  3.7) : un utilisateur avec une image un peu floue doit la reprendre.
+- **Images hors sujet.** Le contrôle qualité ne vérifie que la netteté et la luminosité : une
+  photo ordinaire (un animal par exemple) peut passer. Seul le statut INCERTAIN protège, et une
+  photo de lésion non dermatoscopique donne aussi des résultats peu fiables.
 - **Usage.** Ce travail est strictement académique et **ne constitue en aucun cas un
   outil de diagnostic médical**.
 

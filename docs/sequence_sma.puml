@@ -1,0 +1,88 @@
+@startuml sequence_sma
+' Diagramme UML de séquence des messages du SMA (Groupe 12)
+' Source : agents/coordinator.py, agents/quality_agent.py, agents/classification_agent.py,
+'          agents/decision_agent.py, agents/client.py, docs/messages.md
+' Rendu  : java -jar plantuml.jar -charset UTF-8 -tpng sequence_sma.puml
+skinparam dpi 150
+skinparam defaultFontName Arial
+skinparam defaultFontSize 12
+skinparam shadowing false
+skinparam ParticipantPadding 18
+skinparam BoxPadding 8
+skinparam sequenceMessageAlign center
+skinparam responseMessageBelowArrow true
+skinparam sequence {
+  ArrowColor #333333
+  LifeLineBorderColor #888888
+  ParticipantBorderColor #1F4E79
+  ParticipantBackgroundColor #DCE6F2
+  ActorBorderColor #1F4E79
+  ActorBackgroundColor #DCE6F2
+  GroupBorderColor #7F7F7F
+  GroupBackgroundColor #F2F2F2
+}
+title Système multi-agents : séquence des messages d'une analyse d'image\n(SPADE / XMPP, corps JSON commun, même conversation_id de bout en bout)
+
+actor "Utilisateur" as U
+participant "Interface\n(Streamlit +\nInterfaceAgent)" as I
+participant "CoordinatorAgent" as C
+participant "QualityAgent" as Q
+participant "ClassificationAgent\n(CNN EfficientNetB0)" as K
+participant "DecisionAgent\n(logique floue)" as D
+
+U -> I : charge une image,\nclique « Analyser »
+I -> C : <b>request</b> ANALYZE_IMAGE\n{image_path}
+activate C
+C -> Q : <b>request</b> CHECK_IMAGE\n{image_path}
+Q -> Q : format, taille,\nnetteté, luminosité\n(image 224 × 224)
+
+alt image refusée (format invalide, floue, trop sombre, surexposée)
+  Q --> C : <b>refuse</b> IMAGE_REJECTED\n{reason}
+  C --> I : <b>refuse</b> IMAGE_REJECTED\n{reason}
+  I --> U : affiche le motif du refus
+  note over C : fin du traitement
+else image valide
+  Q --> C : <b>inform</b> IMAGE_VALID\n{quality_score, preprocessed_path}
+
+  C -> K : <b>request</b> CLASSIFY\n{preprocessed_path, flip=false}
+  activate K
+  K --> C : <b>inform</b> PREDICTION_RESULT\n{predicted_class, probabilities}
+  deactivate K
+
+  C -> D : <b>request</b> EVALUATE_CONFIDENCE\n{probabilities, quality_score, allow_reanalyze=true}
+  activate D
+  D -> D : inférence floue\n(p1, marge, qualité)\n→ confiance [0, 100]
+
+  alt confiance ≥ 40 (statut CLAIR)
+    D -> D : filet de sécurité mélanome :\nsi p(MEL) ≥ 0,15 et classe ≠ MEL\n→ status=INCERTAIN + warning
+    D --> C : <b>inform</b> DECISION_RESULT\n{confidence, level, status, warning?}
+  else confiance < 40 (statut INCERTAIN) : réanalyse unique
+    D --> C : <b>request</b> REANALYZE\n{reason}
+    deactivate D
+    C -> K : <b>request</b> CLASSIFY\n{preprocessed_path, flip=true}
+    activate K
+    K --> C : <b>inform</b> PREDICTION_RESULT\n(image retournée)
+    deactivate K
+    C -> C : moyenne des deux\njeux de probabilités
+    C -> D : <b>request</b> EVALUATE_CONFIDENCE\n{…, allow_reanalyze=false}
+    activate D
+    D --> C : <b>inform</b> DECISION_RESULT\n{confidence, level, status, warning?}\n(filet mélanome appliqué aussi)
+    deactivate D
+  end
+
+  C --> I : <b>inform</b> FINAL_RESULT\n{predicted_class, probabilities, confidence,\nlevel, status, quality_score, reanalyzed, warning?}
+  I --> U : classe, probabilités,\nconfiance, statut,\njournal des messages
+end
+
+group Cas d'erreur (à n'importe quelle étape)
+  C -> D : <b>request</b> …
+  note right of C : pas de réponse avant\nAGENT_TIMEOUT (15 s)\nou réponse « failure »
+  C --> I : <b>failure</b> ERROR\n{error : « DecisionAgent injoignable (timeout 15s) »}
+  deactivate C
+  I --> U : message d'erreur explicite\n(aucun blocage)
+end
+
+note across
+  Chaque message envoyé ou reçu est journalisé dans results/messages_log.jsonl (exigence F9) et affiché dans le panneau « Journal des messages » de l'interface.
+end note
+@enduml

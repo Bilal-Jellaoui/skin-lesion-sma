@@ -1,0 +1,103 @@
+{
+  "n_images": 150,
+  "sigmas": [
+    0,
+    0.5,
+    1,
+    1.5,
+    2,
+    2.5,
+    3,
+    4
+  ],
+  "resume": [
+    {
+      "sigma_flou": 0.0,
+      "n": 150,
+      "refusees": 0.0,
+      "qualite_moy": 0.782,
+      "nettete_mediane": 60.2,
+      "confiance_moy": 59.6,
+      "confiance_moy_qualite_fixee_0.8": 66.2,
+      "incertain": 0.24,
+      "exactitude_cnn": 0.793
+    },
+    {
+      "sigma_flou": 0.5,
+      "n": 150,
+      "refusees": 0.0,
+      "qualite_moy": 0.738,
+      "nettete_mediane": 48.0,
+      "confiance_moy": 57.0,
+      "confiance_moy_qualite_fixee_0.8": 66.1,
+      "incertain": 0.253,
+      "exactitude_cnn": 0.8
+    },
+    {
+      "sigma_flou": 1.0,
+      "n": 150,
+      "refusees": 0.02,
+      "qualite_moy": 0.591,
+      "nettete_mediane": 23.7,
+      "confiance_moy": 51.2,
+      "confiance_moy_qualite_fixee_0.8": 65.5,
+      "incertain": 0.252,
+      "exactitude_cnn": 0.796
+    },
+    {
+      "sigma_flou": 1.5,
+      "n": 150,
+      "refusees": 0.353,
+      "qualite_moy": 0.487,
+      "nettete_mediane": 12.2,
+      "confiance_moy": 49.2,
+      "confiance_moy_qualite_fixee_0.8": 63.0,
+      "incertain": 0.309,
+      "exactitude_cnn": 0.742
+    },
+    {
+      "sigma_flou": 2.0,
+      "n": 150,
+      "refusees": 0.673,
+      "qualite_moy": 0.425,
+      "nettete_mediane": 6.8,
+      "confiance_moy": 45.7,
+      "confiance_moy_qualite_fixee_0.8": 55.7,
+      "incertain": 0.388,
+      "exactitude_cnn": 0.735
+    },
+    {
+      "sigma_flou": 2.5,
+      "n": 150,
+      "refusees": 0.86,
+      "qualite_moy": 0.393,
+      "nettete_mediane": 4.5,
+      "confiance_moy": 50.3,
+      "confiance_moy_qualite_fixee_0.8": 63.3,
+      "incertain": 0.333,
+      "exactitude_cnn": 0.714
+    },
+    {
+      "sigma_flou": 3.0,
+      "n": 150,
+      "refusees": 0.927,
+      "qualite_moy": 0.377,
+      "nettete_mediane": 3.5,
+      "confiance_moy": 49.7,
+      "confiance_moy_qualite_fixee_0.8": 70.6,
+      "incertain": 0.182,
+      "exactitude_cnn": 0.818
+    },
+    {
+      "sigma_flou": 4.0,
+      "n": 150,
+      "refusees": 0.987,
+      "qualite_moy": 0.363,
+      "nettete_mediane": 2.6,
+      "confiance_moy": 46.2,
+      "confiance_moy_qualite_fixee_0.8": 86.8,
+      "incertain": 0.5,
+      "exactitude_cnn": 1.0
+    }
+  ]
+}

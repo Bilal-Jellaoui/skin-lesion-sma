@@ -13,6 +13,11 @@ def _read_rgb(path: str, flip: bool) -> np.ndarray:
     img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError(f"Image illisible : {path}")
+    return _to_rgb(img, flip)
+
+
+def _to_rgb(img: np.ndarray, flip: bool) -> np.ndarray:
+    """Image BGR (OpenCV) -> tableau RGB float32 224 x 224, valeurs 0-255."""
     if flip:
         img = cv2.flip(img, 1)  # retournement horizontal
     img = cv2.resize(img, (224, 224), interpolation=cv2.INTER_AREA)
@@ -38,8 +43,17 @@ class CNN:
         x = _read_rgb(image_path, flip)
         if self.mock:
             return self._mock(image_path, flip)
+        return self._predict_rgb(x)
+
+    def predict_bgr(self, img_bgr: np.ndarray, flip: bool = False) -> dict:
+        """Meme prediction a partir d'une image deja en memoire (tests, evaluation)."""
+        if self.mock:
+            raise ValueError("predict_bgr n'existe pas en mode simule")
+        return self._predict_rgb(_to_rgb(img_bgr, flip))
+
+    def _predict_rgb(self, x: np.ndarray) -> dict:
         x = self._tf.keras.applications.efficientnet.preprocess_input(x)
-        probs = self.model.predict(x[None, ...], verbose=0)[0]
+        probs = self.model(x[None, ...], training=False).numpy()[0]
         return {c: float(p) for c, p in zip(self.classes, probs)}
 
     def _mock(self, image_path: str, flip: bool) -> dict:

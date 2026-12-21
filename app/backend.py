@@ -25,7 +25,8 @@ import hashlib
 import numpy as np
 from PIL import Image
 
-from fuzzy.fuzzy_system import compute_from_probabilities
+from fuzzy.fuzzy_system import (MEL_SAFETY_THRESHOLD, MEL_WARNING, compute_from_probabilities,
+                                 melanoma_alert)
 
 CLASSES = ["AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"]
 
@@ -106,6 +107,7 @@ def _from_client(res: dict) -> dict:
             "fired_rules": decision.get("fired_rules", []),
             "p1": decision.get("p1"), "margin": decision.get("margin"),
             "messages_log": journal, "reanalysed": bool(c.get("reanalyzed", False)),
+            "warning": c.get("warning") or decision.get("warning"),
         }
     if kind == "IMAGE_REJECTED":
         return {"valid": False, "reason": c.get("reason", "image refusée"), "messages_log": journal}
@@ -188,11 +190,15 @@ def analyze_demo(image_path: str, scenario: str = "auto") -> dict:
         _msg("CoordinatorAgent", "Interface", "inform", "FINAL_RESULT"),
     ]
     predicted = max(probabilities, key=probabilities.get)
+    status, warning = decision["status"], None
+    if melanoma_alert(probabilities):  # meme filet de securite que le DecisionAgent
+        status = "INCERTAIN"
+        warning = f"{MEL_WARNING} (p(MEL) = {probabilities['MEL']:.2f} >= {MEL_SAFETY_THRESHOLD})"
     return {
         "valid": True, "reason": None, "quality_score": quality,
         "predicted_class": predicted, "probabilities": probabilities,
         "confidence_score": decision["confidence_score"], "level": decision["level"],
-        "status": decision["status"], "fired_rules": decision["fired_rules"],
+        "status": status, "warning": warning, "fired_rules": decision["fired_rules"],
         "p1": decision.get("p1"), "margin": decision.get("margin"),
         "messages_log": log, "reanalysed": reanalysed, "demo": True,
     }

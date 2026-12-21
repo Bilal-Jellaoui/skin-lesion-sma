@@ -147,6 +147,9 @@ with tab_analyse:
                 if result["status"] == "CLAIR":
                     st.markdown(ui.banner("ok", "Décision CLAIRE : la confiance est suffisante."),
                                 unsafe_allow_html=True)
+                elif result.get("warning"):
+                    st.markdown(ui.banner("warn", f"Décision INCERTAINE : {result['warning']}."),
+                                unsafe_allow_html=True)
                 else:
                     st.markdown(ui.banner("warn", "Décision INCERTAINE : une révision est conseillée."),
                                 unsafe_allow_html=True)

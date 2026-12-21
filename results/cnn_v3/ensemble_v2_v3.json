@@ -1,0 +1,42 @@
+{
+  "val": {
+    "v2": {
+      "accuracy": 0.8303,
+      "balanced_accuracy": 0.7023,
+      "macro_f1": 0.6965
+    },
+    "v3": {
+      "accuracy": 0.8433,
+      "balanced_accuracy": 0.6853,
+      "macro_f1": 0.7237
+    },
+    "moyenne": {
+      "accuracy": 0.8407,
+      "balanced_accuracy": 0.6987,
+      "macro_f1": 0.7127
+    }
+  },
+  "test": {
+    "v2": {
+      "accuracy": 0.8256,
+      "balanced_accuracy": 0.7192,
+      "macro_f1": 0.7057
+    },
+    "v3": {
+      "accuracy": 0.8156,
+      "balanced_accuracy": 0.6602,
+      "macro_f1": 0.6811
+    },
+    "moyenne": {
+      "accuracy": 0.8182,
+      "balanced_accuracy": 0.6874,
+      "macro_f1": 0.6941
+    }
+  },
+  "decision": {
+    "gain_balanced_accuracy_val": -0.0036,
+    "gain_macro_f1_val": 0.0162,
+    "regle": ">= +0.01 sur les deux metriques (validation)",
+    "second_agent": false
+  }
+}

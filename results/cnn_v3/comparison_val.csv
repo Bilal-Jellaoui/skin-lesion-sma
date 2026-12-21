@@ -1,0 +1,4 @@
+,nouveau (v3),modèle actuel
+accuracy,0.843,0.83
+balanced_accuracy,0.685,0.702
+macro_f1,0.724,0.696

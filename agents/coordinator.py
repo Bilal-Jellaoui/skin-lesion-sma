@@ -102,11 +102,14 @@ class CoordinatorAgent(Agent):
                 raise AgentFailure(f"Réponse inattendue de DecisionAgent : {decision['type']}")
 
             d = decision["content"]
-            await self.finish(iface, cid, INFORM, "FINAL_RESULT", {
+            final = {
                 "predicted_class": max(probs, key=probs.get),
                 "probabilities": probs,
                 "confidence": d["confidence"], "level": d["level"], "status": d["status"],
-                "quality_score": quality, "reanalyzed": reanalyzed})
+                "quality_score": quality, "reanalyzed": reanalyzed}
+            if d.get("warning"):  # filet de securite melanome (DecisionAgent)
+                final["warning"] = d["warning"]
+            await self.finish(iface, cid, INFORM, "FINAL_RESULT", final)
 
     async def setup(self):
         self.add_behaviour(self.Orchestrate())

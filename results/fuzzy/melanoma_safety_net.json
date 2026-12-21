@@ -1,0 +1,13 @@
+{
+  "critere": "plus haut seuil avec >= 85% des MEL de validation alertes",
+  "seuil_retenu": 0.15,
+  "classes": [
+    "AKIEC",
+    "BCC",
+    "BKL",
+    "DF",
+    "MEL",
+    "NV",
+    "VASC"
+  ]
+}
