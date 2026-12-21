@@ -1,82 +1,245 @@
-"""Composants visuels (CSS + petits blocs HTML) de l'interface Streamlit."""
+"""Composants visuels de l'interface Streamlit : thème « verre liquide » et petits blocs HTML.
+
+Toute la mise en forme est ici ; streamlit_app.py ne contient que la logique d'affichage.
+"""
+import base64
 import html
 
 import streamlit as st
 
-TEAL = "#2DD4BF"
+# Palette : le champ sombre d'un dermatoscope, la lumière polarisée (sarcelle) et la peau (rose).
+ABYSS = "#0A1417"
+LENS = "#5EEAD4"
+SKIN = "#F0A6A0"
+AMBER = "#F6C177"
+FROST = "#E8F1F2"
+MIST = "#A9BCC1"
+DANGER = "#FF8A8A"
+
+LEVEL_COLORS = {"Low": DANGER, "Medium": AMBER, "High": LENS}
 
 CSS = """
 <style>
-.block-container {padding-top: 1.6rem; max-width: 1250px;}
-#MainMenu, footer {visibility: hidden;}
-.hero {background: linear-gradient(120deg, #0F766E 0%, #2563EB 55%, #7C3AED 100%); color: #fff;
-  padding: 28px 32px; border-radius: 18px; margin-bottom: 20px;
-  box-shadow: 0 10px 30px rgba(37,99,235,.35);}
-.hero h1 {color: #fff; font-size: 2rem; margin: 0 0 6px 0; padding: 0; font-weight: 800;}
-.hero p {color: #E0F2FE; margin: 0 0 14px 0; font-size: 1.05rem;}
-.chip {display: inline-block; background: rgba(255,255,255,.20); color: #fff;
-  border: 1px solid rgba(255,255,255,.35); border-radius: 999px; padding: 4px 13px;
-  margin-right: 8px; font-size: .82rem; font-weight: 600;}
-.card {background: #162038; border-radius: 14px; padding: 18px 22px; margin-bottom: 14px;
-  border: 1px solid #2A3A5E; box-shadow: 0 4px 16px rgba(0,0,0,.35);}
-.card h4 {margin: 0 0 12px 0; color: #F1F5F9; font-size: 1.05rem;}
-.kpi {background: #162038; border-radius: 14px; padding: 16px 18px; height: 100%;
-  border: 1px solid #2A3A5E; border-top: 3px solid #2DD4BF; box-shadow: 0 4px 16px rgba(0,0,0,.35);}
-.kpi-label {color: #94A3B8; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;}
-.kpi-value {color: #FFFFFF; font-size: 2.1rem; font-weight: 800; line-height: 1.25;}
-.kpi-sub {color: #A9B8D0; font-size: .88rem; margin-top: 6px;}
-.bar {background: #2A3A5E; border-radius: 999px; height: 9px; margin-top: 8px; overflow: hidden;}
-.bar-fill {height: 9px; border-radius: 999px;}
-.banner {border-radius: 12px; padding: 14px 18px; font-weight: 700; margin-bottom: 14px; font-size: 1rem;}
-.banner.ok {background: rgba(34,197,94,.16); color: #86EFAC; border: 1px solid #22C55E;}
-.banner.warn {background: rgba(245,158,11,.16); color: #FCD34D; border: 1px solid #F59E0B;}
-.banner.bad {background: rgba(239,68,68,.16); color: #FCA5A5; border: 1px solid #EF4444;}
-.banner.info {background: rgba(56,189,248,.14); color: #7DD3FC; border: 1px solid #38BDF8;}
-.prow {display: flex; align-items: center; margin: 9px 0;}
-.plabel {width: 62px; font-weight: 800; color: #FFFFFF; font-size: .92rem;}
-.pname {width: 215px; color: #A9B8D0; font-size: .85rem;}
-.pbar {flex: 1; background: #2A3A5E; border-radius: 999px; height: 13px; overflow: hidden;}
-.pfill {height: 13px; border-radius: 999px; background: #64748B;}
-.pfill.top {background: linear-gradient(90deg, #14B8A6, #38BDF8);}
-.pval {width: 66px; text-align: right; font-weight: 700; color: #FFFFFF; font-size: .92rem;}
-.steps {margin: 4px 0 12px 0;}
-.step {display: inline-block; border-radius: 999px; padding: 6px 14px; font-size: .85rem;
-  font-weight: 700; margin: 3px 0;}
-.step.ok {background: rgba(34,197,94,.18); color: #86EFAC; border: 1px solid #22C55E;}
-.step.bad {background: rgba(239,68,68,.18); color: #FCA5A5; border: 1px solid #EF4444;}
-.step.re {background: rgba(245,158,11,.18); color: #FCD34D; border: 1px solid #F59E0B;}
-.arrow {color: #64748B; margin: 0 6px; font-weight: 700;}
-.sma-badge {background: rgba(245,158,11,.16); color: #FCD34D; border: 1px solid #F59E0B;
-  border-radius: 10px; padding: 8px 12px; font-size: .85rem; font-weight: 600; margin-bottom: 10px;}
-.placeholder {text-align: center; color: #A9B8D0; padding: 60px 20px;}
-.placeholder b {color: #FFFFFF; font-size: 1.15rem;}
-.disclaimer {font-size: .8rem; color: #94A3B8; text-align: center; margin-top: 28px;}
+@import url("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap");
+:root {
+  --abyss: #0A1417; --lens: #5EEAD4; --skin: #F0A6A0; --amber: #F6C177;
+  --frost: #E8F1F2; --mist: #A9BCC1; --danger: #FF8A8A;
+  --glass: rgba(255, 255, 255, 0.055);
+  --glass-strong: rgba(255, 255, 255, 0.09);
+  --edge: rgba(255, 255, 255, 0.14);
+  --blur: blur(22px) saturate(160%);
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --body: "Instrument Sans", "Segoe UI", system-ui, sans-serif;
+}
+
+/* Fond : des lueurs floues derrière le verre */
+.stApp {
+  background:
+    radial-gradient(42rem 42rem at 8% 12%, rgba(94, 234, 212, 0.20), transparent 60%),
+    radial-gradient(38rem 38rem at 92% 78%, rgba(240, 166, 160, 0.18), transparent 60%),
+    radial-gradient(30rem 30rem at 70% 8%, rgba(120, 140, 255, 0.10), transparent 60%),
+    var(--abyss);
+  background-attachment: fixed;
+  color: var(--frost);
+  font-family: var(--body);
+}
+.stApp p, .stApp li, .stApp label { font-family: var(--body); }
+h1, h2, h3, h4 { font-family: var(--display) !important; letter-spacing: -0.01em; color: var(--frost); }
+#MainMenu, footer, [data-testid="stDecoration"] { display: none; }
+header[data-testid="stHeader"] { background: transparent; }
+.block-container { padding-top: 2rem; max-width: 1240px; }
+
+/* Panneau de verre réutilisable */
+.glass {
+  background: linear-gradient(145deg, var(--glass-strong), var(--glass));
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 18px 50px rgba(0, 0, 0, 0.35);
+  padding: 22px 24px;
+  margin-bottom: 16px;
+}
+.glass h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 14px 0; padding: 0; color: var(--mist); }
+
+/* En-tête */
+.masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
+  flex-wrap: wrap; margin-bottom: 22px; }
+.masthead h1 { font-size: clamp(1.9rem, 3.4vw, 2.8rem); font-weight: 700; line-height: 1.05;
+  margin: 0; padding: 0; max-width: 20ch; }
+.masthead p { color: var(--mist); margin: 10px 0 0 0; max-width: 60ch; font-size: 1rem; line-height: 1.5; }
+.live { display: inline-flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 999px;
+  background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur); font-size: .9rem; color: var(--frost); white-space: nowrap; }
+.live i { width: 9px; height: 9px; border-radius: 50%; background: var(--lens);
+  box-shadow: 0 0 0 4px rgba(94, 234, 212, 0.18); }
+.live.off i { background: var(--amber); box-shadow: 0 0 0 4px rgba(246, 193, 119, 0.18); }
+
+/* La lentille : l'image vue comme au dermatoscope */
+.lens-wrap { overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 28px 18px 18px; }
+.lens { position: relative; width: min(290px, 100%); box-sizing: border-box; aspect-ratio: 1; border-radius: 50%;
+  padding: 10px; background: conic-gradient(from 210deg, rgba(255,255,255,.35), rgba(255,255,255,.05),
+  rgba(94,234,212,.45), rgba(255,255,255,.05), rgba(240,166,160,.4), rgba(255,255,255,.35));
+  box-shadow: 0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.12); }
+.lens img, .lens .lens-empty { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.lens::after { content: ""; position: absolute; inset: 10px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 30% 22%, rgba(255,255,255,.28), transparent 38%),
+              radial-gradient(circle at 50% 50%, transparent 58%, rgba(0,0,0,.55) 100%); }
+.lens .lens-empty { background: radial-gradient(circle at 50% 45%, #18323A, #0C191D 70%);
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  color: var(--mist); font-size: .95rem; padding: 0 18%; line-height: 1.45; }
+.lens-ring { position: absolute; inset: -7px; border-radius: 50%; border: 2px solid var(--ring, transparent);
+  box-shadow: 0 0 24px var(--ring, transparent); }
+.lens-caption { margin-top: 16px; color: var(--mist); font-size: .88rem; text-align: center;
+  overflow-wrap: anywhere; }
+
+/* Verdict */
+.verdict { display: grid; grid-template-columns: 1fr auto; gap: 18px 28px; align-items: center; }
+.verdict .code { font-family: var(--display); font-size: clamp(2.6rem, 5vw, 3.6rem); font-weight: 700;
+  line-height: 1; color: var(--frost); }
+.verdict .name { color: var(--mist); font-size: 1.05rem; margin-top: 6px; }
+.status { display: inline-block; margin-top: 14px; padding: 6px 14px; border-radius: 999px;
+  font-weight: 600; font-size: .92rem; border: 1px solid currentColor; background: rgba(0,0,0,.18); }
+.note { margin-top: 12px; color: var(--frost); font-size: .95rem; line-height: 1.5; max-width: 52ch; }
+.gauge { text-align: center; }
+.gauge svg { display: block; margin: 0 auto; }
+.gauge .lbl { color: var(--mist); font-size: .85rem; margin-top: 4px; }
+.facts { display: flex; gap: 32px; flex-wrap: wrap; margin-top: 4px; padding-top: 16px;
+  border-top: 1px solid rgba(255,255,255,.10); grid-column: 1 / -1; }
+.fact b { display: block; font-family: var(--display); font-size: 1.3rem; font-weight: 600; color: var(--frost); }
+.fact span { color: var(--mist); font-size: .85rem; }
+
+/* Probabilités */
+.prow { display: grid; grid-template-columns: 64px minmax(0, 1fr) 64px; gap: 5px 14px;
+  align-items: center; margin: 12px 0; }
+.prow .c { grid-row: 1 / span 2; font-weight: 600; color: var(--frost); }
+.prow .n { grid-column: 2; grid-row: 1; color: var(--mist); font-size: .85rem; }
+.prow .t { grid-column: 2; grid-row: 2; height: 8px; border-radius: 999px; background: rgba(255,255,255,.08);
+  overflow: hidden; }
+.prow .f { height: 100%; border-radius: 999px; background: rgba(169, 188, 193, .55); }
+.prow.top .f { background: linear-gradient(90deg, var(--lens), #9AF5E6); box-shadow: 0 0 14px rgba(94,234,212,.5); }
+.prow .v { grid-row: 1 / span 2; grid-column: 3; text-align: right; font-variant-numeric: tabular-nums;
+  color: var(--frost); }
+
+/* Parcours entre agents (une vraie séquence : numérotée) */
+.agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.agent { border-radius: 18px; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+.agent .k { color: var(--mist); font-size: .8rem; }
+.agent .a { font-weight: 600; color: var(--frost); margin-top: 2px; }
+.agent .s { font-size: .85rem; margin-top: 4px; color: var(--mist); }
+.agent.ok .s { color: var(--lens); }
+.agent.re .s { color: var(--amber); }
+.agent.bad .s { color: var(--danger); }
+.agent.idle { opacity: .6; }
+
+/* Message court */
+.notice { border-radius: 18px; padding: 14px 18px; margin-bottom: 16px; line-height: 1.5;
+  background: var(--glass); border: 1px solid var(--edge); border-left: 4px solid var(--c, var(--lens));
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--frost); }
+
+.empty { text-align: center; padding: 64px 24px; color: var(--mist); line-height: 1.5; }
+.empty b { display: block; color: var(--frost); font-family: var(--display); font-size: 1.35rem;
+  font-weight: 600; margin-bottom: 6px; }
+.disclaimer { font-size: .82rem; color: var(--mist); text-align: center; margin: 36px 0 8px; }
+
+/* Widgets Streamlit passés au verre */
+section[data-testid="stSidebar"] > div { background: rgba(10, 20, 23, 0.55);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-right: 1px solid var(--edge); }
+[data-testid="stFileUploaderDropzone"] { background: var(--glass); border: 1.5px dashed rgba(94,234,212,.45);
+  border-radius: 20px; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+[role="tablist"] { gap: 6px; background: var(--glass); border: 1px solid var(--edge) !important;
+  border-radius: 999px; padding: 5px; width: fit-content; backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur); margin-bottom: 10px; box-shadow: none !important; }
+[role="tablist"] [role="tab"] { border-radius: 999px; padding: 8px 18px; height: auto; color: var(--mist);
+  border: none !important; }
+[role="tablist"] [role="tab"][aria-selected="true"] { background: rgba(94, 234, 212, 0.16); color: var(--frost); }
+[role="tablist"] [role="tab"] p { font-weight: 500; }
+.react-aria-SelectionIndicator, [data-baseweb="tab-highlight"], [data-baseweb="tab-border"] { display: none !important; }
+[data-testid="stAppDeployButton"], [data-testid="stToolbarActions"] { display: none; }
+.stButton > button, .stDownloadButton > button { border-radius: 999px; padding: .6rem 1.3rem;
+  font-weight: 600; border: 1px solid var(--edge); background: var(--glass-strong); color: var(--frost); }
+.stButton > button[kind="primary"] { background: linear-gradient(135deg, #5EEAD4, #7DD3FC);
+  color: #062226; border: none; box-shadow: 0 10px 30px rgba(94,234,212,.35); }
+.stButton > button:hover, .stDownloadButton > button:hover { border-color: var(--lens); color: var(--frost); }
+.stButton > button[kind="primary"]:hover { color: #062226; filter: brightness(1.06); }
+button:focus-visible, [role="tab"]:focus-visible, input:focus-visible {
+  outline: 2px solid var(--lens) !important; outline-offset: 3px; }
+[data-testid="stExpander"] details { background: var(--glass); border: 1px solid var(--edge); border-radius: 18px;
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+[data-testid="stDataFrame"] { border-radius: 14px; overflow: hidden; }
+
+@media (max-width: 760px) {
+  .verdict { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lens-ring { animation: settle 1.6s cubic-bezier(.2,.7,.2,1) 1; }
+  @keyframes settle { from { transform: scale(.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+}
 </style>
 """
 
 
 def inject_css() -> None:
-    st.markdown(CSS, unsafe_allow_html=True)
+    # Pas de ligne vide : le Markdown de Streamlit couperait le bloc <style> en deux.
+    css = "\n".join(line for line in CSS.splitlines() if line.strip())
+    st.markdown(css, unsafe_allow_html=True)
 
 
-def hero(title: str, subtitle: str, chips: list) -> str:
-    chips_html = "".join(f'<span class="chip">{html.escape(c)}</span>' for c in chips)
-    return (f'<div class="hero"><h1>{html.escape(title)}</h1>'
-            f'<p>{html.escape(subtitle)}</p>{chips_html}</div>')
+def masthead(title: str, subtitle: str, live: bool, live_text: str) -> str:
+    cls = "live" if live else "live off"
+    return (f'<div class="masthead"><div><h1>{html.escape(title)}</h1>'
+            f'<p>{html.escape(subtitle)}</p></div>'
+            f'<div class="{cls}" role="status"><i aria-hidden="true"></i>{html.escape(live_text)}</div></div>')
 
 
-def banner(kind: str, text: str) -> str:
-    return f'<div class="banner {kind}">{html.escape(text)}</div>'
+def lens(image_bytes: bytes = None, mime: str = "image/jpeg", caption: str = "",
+         ring: str = None) -> str:
+    """L'image dans une lentille circulaire ; l'anneau prend la couleur du statut."""
+    if image_bytes:
+        b64 = base64.b64encode(image_bytes).decode()
+        inner = f'<img src="data:{mime};base64,{b64}" alt="Image analysée : {html.escape(caption)}">'
+    else:
+        inner = '<div class="lens-empty">Déposez une image dermatoscopique ci-dessous</div>'
+    ring_html = f'<div class="lens-ring" style="--ring:{ring}"></div>' if ring else ""
+    cap = f'<div class="lens-caption">{html.escape(caption)}</div>' if caption else ""
+    return f'<div class="glass lens-wrap"><div class="lens">{inner}{ring_html}</div>{cap}</div>'
 
 
-def kpi(label: str, value: str, sub: str = "", bar: float = None, color: str = TEAL) -> str:
-    bar_html = ""
-    if bar is not None:
-        width = max(0.0, min(100.0, bar))
-        bar_html = f'<div class="bar"><div class="bar-fill" style="width:{width:.0f}%;background:{color}"></div></div>'
-    return (f'<div class="kpi"><div class="kpi-label">{html.escape(label)}</div>'
-            f'<div class="kpi-value">{html.escape(value)}</div>{bar_html}'
-            f'<div class="kpi-sub">{html.escape(sub)}</div></div>')
+def gauge(score: float, color: str, label: str, size: int = 136) -> str:
+    """Anneau de confiance (0-100) en SVG."""
+    r = size / 2 - 10
+    circ = 2 * 3.14159265 * r
+    frac = max(0.0, min(100.0, score)) / 100
+    c = size / 2
+    return (f'<div class="gauge"><svg width="{size}" height="{size}" viewBox="0 0 {size} {size}" '
+            f'role="img" aria-label="{html.escape(label)} : {score:.0f} sur 100">'
+            f'<circle cx="{c}" cy="{c}" r="{r}" fill="none" stroke="rgba(255,255,255,.10)" stroke-width="10"/>'
+            f'<circle cx="{c}" cy="{c}" r="{r}" fill="none" stroke="{color}" stroke-width="10" '
+            f'stroke-linecap="round" stroke-dasharray="{circ * frac:.1f} {circ:.1f}" '
+            f'transform="rotate(-90 {c} {c})" style="filter:drop-shadow(0 0 8px {color}66)"/>'
+            f'<text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" fill="#E8F1F2" '
+            f'style="font-family:var(--display);font-size:{size * 0.27:.0f}px;font-weight:700">{score:.0f}</text>'
+            f'</svg><div class="lbl">{html.escape(label)}</div></div>')
+
+
+def verdict(code: str, name: str, status_text: str, status_color: str, note: str,
+            score: float, level: str, facts: list) -> str:
+    facts_html = "".join(f'<div class="fact"><b>{html.escape(v)}</b><span>{html.escape(k)}</span></div>'
+                         for k, v in facts)
+    return (f'<div class="glass"><div class="verdict"><div>'
+            f'<div class="code">{html.escape(code)}</div><div class="name">{html.escape(name)}</div>'
+            f'<span class="status" style="color:{status_color}">{html.escape(status_text)}</span>'
+            f'<div class="note">{html.escape(note)}</div></div>'
+            f'{gauge(score, LEVEL_COLORS.get(level, LENS), f"Confiance floue sur 100, niveau {level}")}'
+            f'<div class="facts">{facts_html}</div></div></div>')
+
+
+def notice(text: str, color: str = LENS) -> str:
+    return f'<div class="notice" style="--c:{color}">{html.escape(text)}</div>'
+
+
+def empty(title: str, text: str) -> str:
+    return f'<div class="glass empty"><b>{html.escape(title)}</b>{html.escape(text)}</div>'
 
 
 def prob_bars(probabilities: dict, labels: dict) -> str:
@@ -85,20 +248,31 @@ def prob_bars(probabilities: dict, labels: dict) -> str:
     for i, (code, p) in enumerate(ranked):
         top = " top" if i == 0 else ""
         rows.append(
-            f'<div class="prow"><div class="plabel">{html.escape(code)}</div>'
-            f'<div class="pname">{html.escape(labels.get(code, ""))}</div>'
-            f'<div class="pbar"><div class="pfill{top}" style="width:{p * 100:.1f}%"></div></div>'
-            f'<div class="pval">{p * 100:.1f}%</div></div>')
-    return '<div class="card"><h4>Probabilités par classe</h4>' + "".join(rows) + "</div>"
+            f'<div class="prow{top}"><div class="c">{html.escape(code)}</div>'
+            f'<div class="n">{html.escape(labels.get(code, ""))}</div>'
+            f'<div class="t"><div class="f" style="width:{p * 100:.1f}%"></div></div>'
+            f'<div class="v">{p * 100:.1f} %</div></div>')
+    return '<div class="glass"><h3>Probabilités du CNN pour les 7 classes</h3>' + "".join(rows) + "</div>"
 
 
-def pipeline(rejected: bool, reanalysed: bool) -> str:
-    if rejected:
-        return ('<div class="steps"><span class="step bad">Qualité ✗ rejetée</span></div>')
-    steps = ['<span class="step ok">Qualité ✓</span>',
-             '<span class="step ok">Classification CNN ✓</span>']
-    if reanalysed:
-        steps.append('<span class="step re">Réanalyse demandée</span>')
-    steps.append('<span class="step ok">Décision floue ✓</span>')
-    steps.append('<span class="step ok">Résultat</span>')
-    return '<div class="steps">' + '<span class="arrow">→</span>'.join(steps) + "</div>"
+def agents_track(state: str = "idle", reanalysed: bool = False) -> str:
+    """Les 4 étapes du SMA. state : idle | done | rejected | error."""
+    steps = [("Agent Qualité", "Contrôle et prétraitement"),
+             ("Agent Classification", "CNN EfficientNetB0"),
+             ("Agent Décision", "Logique floue"),
+             ("Coordinateur", "Résultat final")]
+    out = []
+    for i, (agent, idle_text) in enumerate(steps):
+        if state == "idle":
+            cls, text = "idle", idle_text
+        elif state == "rejected":
+            cls, text = ("bad", "Image refusée") if i == 0 else ("idle", "Non sollicité")
+        elif state == "error":
+            cls, text = "bad", "Interrompu"
+        else:
+            cls, text = "ok", "Terminé"
+            if i == 2 and reanalysed:
+                cls, text = "re", "A demandé une réanalyse"
+        out.append(f'<div class="agent {cls}"><div class="k">Étape {i + 1}</div>'
+                   f'<div class="a">{agent}</div><div class="s">{text}</div></div>')
+    return '<div class="agents">' + "".join(out) + "</div>"
