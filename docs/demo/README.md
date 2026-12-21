@@ -48,7 +48,7 @@ est classé NV ici alors qu'il était bien classé dans le fichier de prédictio
 **Temps d'analyse** (exigence : moins de 10 s par image), mesuré vu de l'interface, du message
 ANALYZE_IMAGE à la réponse : **0,36 s en moyenne, 0,85 s au maximum** (0,71 s en moyenne avec
 réanalyse, 0,15 s pour un rejet). Chargement du modèle : 5,5 s, une seule fois au démarrage des
-agents. Mesuré sur le processeur (sans GPU) de la machine de test de Claude ; à refaire sur le
+agents. Mesuré sur le processeur (sans GPU) de la machine de test ; à refaire sur le
 portable de démonstration avec la même commande.
 
 ## Déroulé proposé pour la démo (3 minutes)
