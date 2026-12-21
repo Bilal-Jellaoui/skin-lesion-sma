@@ -63,6 +63,21 @@ MF_CONF = _build(X_CONF, MF_PARAMS["confidence"])
 UNCERTAIN_THRESHOLD = 40.0
 HIGH_THRESHOLD = 70.0
 
+# ----------------------------------------------------------------------------
+# Filet de securite melanome (ajoute apres l'evaluation du CNN v2)
+#
+# Le CNN ne retrouve que 53 % des melanomes du test : 46 sur 167 sont classes NV.
+# Regle : si p(MEL) >= MEL_SAFETY_THRESHOLD alors que la classe predite est une autre,
+# le statut passe a INCERTAIN avec un avertissement. La classe predite, la confiance floue
+# et le niveau ne changent pas : seul le statut (et donc la revision conseillee) change.
+# Seuil choisi sur la VALIDATION (python -m evaluation.melanoma_safety_net) : le plus haut
+# seuil qui signale au moins 85 % des melanomes de validation -> 0,15 (89 % en validation,
+# 79 % sur le test). Outil pedagogique, pas un outil medical.
+# ----------------------------------------------------------------------------
+MEL_CLASS = "MEL"
+MEL_SAFETY_THRESHOLD = 0.15
+MEL_WARNING = "mélanome possible, révision conseillée"
+
 
 def _deg(universe, mf, value):
     """Degre d'appartenance d'une valeur a un ensemble flou."""
@@ -173,6 +188,14 @@ def compute_from_probabilities(probabilities: dict, quality: float) -> dict:
     return result
 
 
+def melanoma_alert(probabilities: dict, threshold: float = MEL_SAFETY_THRESHOLD) -> bool:
+    """Vrai si p(MEL) depasse le seuil alors que la classe predite n'est pas MEL."""
+    if MEL_CLASS not in probabilities:
+        return False
+    predicted = max(probabilities, key=probabilities.get)
+    return predicted != MEL_CLASS and probabilities[MEL_CLASS] >= threshold
+
+
 def build_decision(content: dict) -> tuple:
     """Applique le contrat de docs/messages.md pour EVALUATE_CONFIDENCE.
 
@@ -180,15 +203,26 @@ def build_decision(content: dict) -> tuple:
     Retourne (type_de_message, contenu) :
       - ("REANALYZE", {"reason": ...})        si INCERTAIN et allow_reanalyze
       - ("DECISION_RESULT", {"confidence", "level", "status", ...}) sinon
+
+    Le filet de securite melanome s'applique a la decision finale seulement : il ne
+    declenche pas de reanalyse a lui seul (la reanalyse sert aux confiances faibles).
     """
-    d = compute_from_probabilities(content["probabilities"], content["quality_score"])
+    probabilities = content["probabilities"]
+    d = compute_from_probabilities(probabilities, content["quality_score"])
     if d["status"] == "INCERTAIN" and content.get("allow_reanalyze", False):
         return "REANALYZE", {"reason": f"confiance faible ({d['confidence_score']})"}
-    return "DECISION_RESULT", {
+    result = {
         "confidence": d["confidence_score"],
         "level": d["level"],
         "status": d["status"],
         "p1": d["p1"],
         "margin": d["margin"],
         "fired_rules": d["fired_rules"],
+        "melanoma_alert": False,
     }
+    if melanoma_alert(probabilities):
+        result["status"] = "INCERTAIN"
+        result["melanoma_alert"] = True
+        result["warning"] = (f"{MEL_WARNING} (p(MEL) = {probabilities[MEL_CLASS]:.2f}"
+                             f" >= {MEL_SAFETY_THRESHOLD})")
+    return "DECISION_RESULT", result

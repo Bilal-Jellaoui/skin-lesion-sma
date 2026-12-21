@@ -11,20 +11,37 @@ envoyés, reçus et journalisés uniquement via `agents/protocol.py`.
 Performatives : `request`, `inform`, `refuse`, `failure`.
 
 ## Catalogue (`content`)
+Vérifié le 18/12/2026 contre le code (`agents/*.py`, `fuzzy/fuzzy_system.py`) et contre le journal
+d'un test complet avec le vrai CNN (`results/e2e/`).
+
 | # | Émetteur → Destinataire | Perf. | Type | `content` |
 |---|---|---|---|---|
 | 1 | Interface → Coordinator | request | ANALYZE_IMAGE | `{"image_path"}` |
 | 2 | Coordinator → Quality | request | CHECK_IMAGE | `{"image_path"}` |
-| 3a | Quality → Coordinator | inform | IMAGE_VALID | `{"quality_score" (0-1), "preprocessed_path"}` |
-| 3b | Quality → Coordinator | refuse | IMAGE_REJECTED | `{"reason"}` |
-| 4 | Coordinator → Classification | request | CLASSIFY | `{"preprocessed_path", "flip": bool}` |
+| 3a | Quality → Coordinator | inform | IMAGE_VALID | `{"quality_score" (0-1), "preprocessed_path"}` (image 224 × 224 en PNG) |
+| 3b | Quality → Coordinator | refuse | IMAGE_REJECTED | `{"reason"}` (introuvable, format, vide, illisible, trop petite, sombre, surexposée, floue) |
+| 4 | Coordinator → Classification | request | CLASSIFY | `{"preprocessed_path", "flip": bool}` (`flip=true` à la réanalyse : image retournée horizontalement) |
 | 5 | Classification → Coordinator | inform | PREDICTION_RESULT | `{"predicted_class", "probabilities": {classe: p}}` |
 | 6 | Coordinator → Decision | request | EVALUATE_CONFIDENCE | `{"probabilities", "quality_score", "allow_reanalyze": bool}` |
-| 7 | Decision → Coordinator | inform | DECISION_RESULT | `{"confidence" (0-100), "level": Low/Medium/High, "status": CLAIR/INCERTAIN}` |
+| 7 | Decision → Coordinator | inform | DECISION_RESULT | `{"confidence" (0-100), "level": Low/Medium/High, "status": CLAIR/INCERTAIN, "p1", "margin", "fired_rules", "melanoma_alert": bool, "warning"?}` |
 | 8 | Decision → Coordinator | request | REANALYZE | `{"reason"}` |
-| 9 | Coordinator → Interface | inform | FINAL_RESULT | `{"predicted_class", "probabilities", "confidence", "level", "status", "quality_score", "reanalyzed"}` |
+| 9 | Coordinator → Interface | inform | FINAL_RESULT | `{"predicted_class", "probabilities", "confidence", "level", "status", "quality_score", "reanalyzed", "warning"?}` |
 | 9b | Coordinator → Interface | refuse | IMAGE_REJECTED | `{"reason"}` (image refusée : arrêt du traitement) |
-| err | tout agent → émetteur | failure | ERROR | `{"error"}` |
+| 10a | Classification → Coordinator | failure | ERROR | `{"error"}` (échec de la prédiction) |
+| 10b | Decision → Coordinator | failure | ERROR | `{"error"}` (données invalides pour la logique floue) |
+| 10c | Coordinator → Interface | failure | ERROR | `{"error"}` (agent injoignable après `AGENT_TIMEOUT`, erreur d'un agent, réponse inattendue, `image_path` manquant) |
+
+`?` = champ présent seulement dans certains cas. `warning` n'existe que si le **filet de sécurité
+mélanome** s'est déclenché (p(MEL) ≥ 0,15 alors que la classe prédite est une autre) : le statut est
+alors INCERTAIN, la classe et la confiance sont inchangées (`melanoma_alert=true`).
+
+Le QualityAgent ne renvoie jamais `ERROR` : toute erreur de lecture devient un `IMAGE_REJECTED`.
+Un message dont le corps n'est pas un JSON valide n'obtient pas de réponse : il est journalisé avec
+`direction = "invalid"` puis ignoré (aucun plantage). Si l'interface ne reçoit rien, `agents/client.py`
+fabrique localement une réponse `ERROR` (« Pas de réponse du Coordinator ») : ce n'est pas un message échangé.
+
+Types réservés, déclarés dans `agents/protocol.py` mais pas encore utilisés : `GENERATE_HEATMAP`,
+`HEATMAP_RESULT` (option Grad-CAM), `PING`, `PONG`.
 
 ## Contrat avec le DecisionAgent (Membre 3)
 - Le Coordinator envoie `EVALUATE_CONFIDENCE` avec `allow_reanalyze=true` à la 1re passe.
@@ -33,6 +50,8 @@ Performatives : `request`, `inform`, `refuse`, `failure`.
   fois la classification sur l'image retournée, moyenne les probabilités, puis renvoie
   `EVALUATE_CONFIDENCE` avec `allow_reanalyze=false`.
 - À la 2e passe, le DecisionAgent répond toujours `DECISION_RESULT` (même INCERTAIN).
+- Le filet de sécurité mélanome ne s'applique qu'au `DECISION_RESULT` : il ne provoque pas de
+  réanalyse à lui seul.
 - Le vrai agent doit être dans `agents/decision_agent.py`, classe `DecisionAgent(jid, password)`.
   `agents/mock_decision_agent.py` sert de modèle.
 
@@ -52,6 +71,9 @@ Les agents doivent tourner (`python -m agents.run_agents`) et le serveur XMPP au
 - Le Coordinator traite une requête à la fois ; les messages d'une autre conversation reçus
   pendant ce temps sont ignorés (suffisant pour la démo).
 
+Le diagramme de séquence UML (scénario nominal, réanalyse, rejet, timeout) est dans
+[`sequence_sma.png`](sequence_sma.png) (source PlantUML : [`sequence_sma.puml`](sequence_sma.puml)).
+
 ## Lancer le SMA
 ```bash
 pip install -r requirements_agents.txt
@@ -62,5 +84,6 @@ python -m agents.demo_scenarios                  # démarre ses propres agents :
 ```
 Avec le vrai CNN : copier `models/efficientnet.keras` et `models/class_names.json` (Drive),
 puis `python -m agents.run_agents` (sans `--mock-cnn`). Le prétraitement doit rester identique à
-l'entraînement (`preprocess_input` d'EfficientNet) : à confirmer avec le Membre 1.
+l'entraînement : pixels RGB 0-255, la normalisation est incluse dans le modèle (confirmé par le
+Membre 1, voir `models/model_card.json`).
 Calibration des seuils qualité : `python -m agents.calibrate_quality data/<dossier_images> 500`.

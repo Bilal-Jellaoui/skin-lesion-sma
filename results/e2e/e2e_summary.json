@@ -1,0 +1,11 @@
+{
+  "images": 20,
+  "conformes": 20,
+  "temps_client_moyen_s": 0.36,
+  "temps_client_max_s": 0.845,
+  "temps_sma_moyen_s": 0.268,
+  "temps_sma_max_s": 0.727,
+  "temps_moyen_images_analysees_s": 0.413,
+  "temps_moyen_avec_reanalyse_s": 0.709,
+  "exigence_moins_de_10_s": true
+}

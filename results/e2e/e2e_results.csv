@@ -1,0 +1,21 @@
+image,attendu,reponse,classe,confiance,niveau,statut,qualite,reanalyse,avertissement,motif,temps_client_s,temps_sma_s,ok
+AKIEC_median_ISIC_0027795.jpg,FINAL_RESULT,FINAL_RESULT,AKIEC,18.2,Low,INCERTAIN,0.9305,True,,,0.845,0.727,True
+AKIEC_net_ISIC_0025780.jpg,FINAL_RESULT,FINAL_RESULT,AKIEC,86.8,High,CLAIR,0.8985,False,,,0.343,0.275,True
+BCC_median_ISIC_0024595.jpg,FINAL_RESULT,FINAL_RESULT,BCC,55.0,Medium,CLAIR,0.9317,False,,,0.34,0.261,True
+BCC_net_ISIC_0024949.jpg,FINAL_RESULT,FINAL_RESULT,BCC,55.0,Medium,CLAIR,0.5586,False,,,0.342,0.265,True
+BKL_median_ISIC_0026941.jpg,FINAL_RESULT,FINAL_RESULT,NV,43.5,Medium,CLAIR,0.7457,True,,,0.639,0.507,True
+BKL_net_ISIC_0029202.jpg,FINAL_RESULT,FINAL_RESULT,BKL,86.8,High,CLAIR,0.8309,False,,,0.341,0.292,True
+DF_median_ISIC_0026313.jpg,FINAL_RESULT,FINAL_RESULT,DF,55.0,Medium,INCERTAIN,0.9644,False,"mélanome possible, révision conseillée (p(MEL) = 0.15 >= 0.15)",,0.336,0.289,True
+DF_net_ISIC_0027488.jpg,FINAL_RESULT,FINAL_RESULT,DF,86.8,High,CLAIR,0.9797,False,,,0.346,0.28,True
+MEL_ambigu_ISIC_0028442.jpg,FINAL_RESULT,FINAL_RESULT,BKL,17.1,Low,INCERTAIN,0.9191,True,"mélanome possible, révision conseillée (p(MEL) = 0.33 >= 0.15)",,0.643,0.537,True
+MEL_median_ISIC_0026802.jpg,FINAL_RESULT,FINAL_RESULT,MEL,41.5,Medium,CLAIR,0.6448,False,,,0.35,0.284,True
+MEL_net_ISIC_0025732.jpg,FINAL_RESULT,FINAL_RESULT,MEL,86.6,High,CLAIR,0.964,False,,,0.344,0.27,True
+NV_filet_melanome_ISIC_0024608.jpg,FINAL_RESULT,FINAL_RESULT,NV,57.2,Medium,INCERTAIN,0.9464,False,"mélanome possible, révision conseillée (p(MEL) = 0.20 >= 0.15)",,0.344,0.274,True
+NV_median_ISIC_0025423.jpg,FINAL_RESULT,FINAL_RESULT,NV,66.8,Medium,CLAIR,0.6757,False,,,0.356,0.268,True
+NV_net_ISIC_0028062.jpg,FINAL_RESULT,FINAL_RESULT,NV,85.4,High,CLAIR,0.7925,False,,,0.343,0.281,True
+VASC_median_ISIC_0026490.jpg,FINAL_RESULT,FINAL_RESULT,VASC,64.3,Medium,CLAIR,0.659,False,,,0.351,0.27,True
+VASC_net_ISIC_0028163.jpg,FINAL_RESULT,FINAL_RESULT,VASC,86.8,High,CLAIR,0.9216,False,,,0.345,0.257,True
+deforme_floue_ISIC_0028062.jpg,IMAGE_REJECTED,IMAGE_REJECTED,,,,,,,,Image trop floue (netteté 2.8),0.143,0.004,True
+deforme_sombre_ISIC_0028062.jpg,IMAGE_REJECTED,IMAGE_REJECTED,,,,,,,,Image trop sombre (luminosité 20),0.142,0.004,True
+deforme_surexposee_ISIC_0028062.jpg,IMAGE_REJECTED,IMAGE_REJECTED,,,,,,,,Image surexposée (luminosité 242),0.15,0.005,True
+pas_une_image.jpg,IMAGE_REJECTED,IMAGE_REJECTED,,,,,,,,Fichier illisible ou non-image,0.15,0.002,True

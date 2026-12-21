@@ -13,3 +13,6 @@ pandas
 pillow
 scikit-learn
 matplotlib
+
+# Tests
+pytest
