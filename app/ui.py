@@ -75,8 +75,8 @@ header[data-testid="stHeader"] { background: transparent; }
 .live.off i { background: var(--amber); box-shadow: 0 0 0 4px rgba(246, 193, 119, 0.18); }
 
 /* La lentille : l'image vue comme au dermatoscope */
-.lens-wrap { display: flex; flex-direction: column; align-items: center; padding: 28px 18px 18px; }
-.lens { position: relative; width: min(290px, 74vw); aspect-ratio: 1; border-radius: 50%;
+.lens-wrap { overflow: hidden; display: flex; flex-direction: column; align-items: center; padding: 28px 18px 18px; }
+.lens { position: relative; width: min(290px, 100%); box-sizing: border-box; aspect-ratio: 1; border-radius: 50%;
   padding: 10px; background: conic-gradient(from 210deg, rgba(255,255,255,.35), rgba(255,255,255,.05),
   rgba(94,234,212,.45), rgba(255,255,255,.05), rgba(240,166,160,.4), rgba(255,255,255,.35));
   box-shadow: 0 25px 60px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.12); }
@@ -121,7 +121,7 @@ header[data-testid="stHeader"] { background: transparent; }
   color: var(--frost); }
 
 /* Parcours entre agents (une vraie séquence : numérotée) */
-.agents { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .agent { border-radius: 18px; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 .agent .k { color: var(--mist); font-size: .8rem; }
@@ -169,7 +169,6 @@ button:focus-visible, [role="tab"]:focus-visible, input:focus-visible {
 [data-testid="stDataFrame"] { border-radius: 14px; overflow: hidden; }
 
 @media (max-width: 760px) {
-  .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .verdict { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: no-preference) {
