@@ -217,6 +217,29 @@ format d'entrée et de sortie, et l'agent de classification n'a rien à changer.
 
 *(source : `results/cnn/bias_adjustment_val.csv`)*
 
+### 2.6 Température : une confiance calibrée
+
+Les poids de classes et le *label smoothing* rendent le modèle **sous-confiant** : sur la
+validation, la probabilité maximale valait 0,72 en moyenne alors que le modèle avait
+raison dans 83 % des cas. Nous divisons donc les logits par une **température**
+T = 0,698, apprise sur la validation en minimisant la log-vraisemblance négative, puis
+repliée dans la couche Dense finale comme les biais. La classe prédite ne change pas
+(accuracy et matrice de confusion identiques) ; seules les probabilités deviennent plus
+franches et plus fidèles à l'exactitude réelle.
+
+| | Validation, avant | Validation, après | Test, avant | Test, après |
+|---|---|---|---|---|
+| Accuracy | 0,830 | 0,830 | 0,826 | 0,826 |
+| Confiance moyenne (p1) | 0,720 | 0,828 | 0,716 | 0,825 |
+| Images avec p1 ≥ 0,9 | 12,6 % | 54,1 % | 11,7 % | 53,3 % |
+| ECE (écart confiance / exactitude) | 0,111 | 0,029 | 0,110 | 0,027 |
+| NLL | 0,587 | 0,532 | 0,586 | 0,527 |
+
+*(source : `results/cnn/temperature_scaling.csv`)*
+
+Le Test n'a servi qu'à vérifier l'effet : la confiance moyenne (0,825) y colle à
+l'exactitude (0,826), ce qui rend p1 directement interprétable par la logique floue.
+
 Le modèle final est enregistré au format `efficientnet.keras` (partagé sur Google
 Drive, pas sur GitHub), avec l'ordre des classes (`models/class_names.json`) et une
 fiche décrivant le format d'entrée attendu et les réglages d'entraînement
@@ -328,6 +351,12 @@ Les probabilités du CNN sur les ensembles de validation et de test sont export�
 probabilité maximale p1 et la marge p1 − p2, qui sont les entrées du système
 d'inférence floue. Le format des colonnes est inchangé par rapport à la v1. Le
 système flou est calibré sur la validation et évalué sur le test.
+
+Depuis l'ajout de la température (section 2.6), p1 est plus élevé : avec les
+fonctions d'appartenance actuelles, la part d'images jugées CLAIRES sur le test passe
+de 78 % à 88 % (exactitude de ces images : 0,906 puis 0,870). Les seuils flous, réglés
+sur les anciennes probabilités, peuvent être réajustés sur la nouvelle
+`val_predictions.csv`.
 
 ---
 

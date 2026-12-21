@@ -25,7 +25,7 @@
     "resize": "bilinéaire avec anti-crénelage",
     "normalization": "incluse dans le modèle, ne pas normaliser avant l'appel"
   },
-  "output": "softmax, 7 probabilités dans l'ordre de 'classes'",
+  "output": "softmax, 7 probabilités dans l'ordre de 'classes' (biais et température inclus dans la couche finale)",
   "training": {
     "seed": 42,
     "split": "par lesion_id, 70/15/15 (data/splits.csv)",
@@ -48,7 +48,9 @@
       "VASC": 1.043
     },
     "logit_bias_objective": "macro_f1 (validation)",
-    "smoke_test": false
+    "smoke_test": false,
+    "temperature": 0.698,
+    "temperature_objective": "NLL (validation)"
   },
   "test_metrics": {
     "accuracy": 0.8256,
