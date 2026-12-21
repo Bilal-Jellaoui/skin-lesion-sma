@@ -2,110 +2,187 @@
 
 Projet du module **Systèmes Multi-Agents (SMA)** : Groupe 12.
 
-Des agents experts autonomes communiquent par messages (SPADE / XMPP) pour classer une image dermatoscopique
-(jeu HAM10000) et évaluer la fiabilité de la décision par logique floue.
+Quatre agents autonomes communiquent par messages (SPADE / XMPP) pour classer une image dermatoscopique
+(jeu HAM10000, 7 classes) avec un CNN EfficientNetB0, puis évaluer la fiabilité de la décision par logique floue.
 
 > Projet académique. Ne constitue pas un outil de diagnostic médical.
 
-## Architecture
+## Sommaire
+
+1. [Démarrage rapide (Windows)](#1-démarrage-rapide-windows)
+2. [Lancer le vrai système multi-agents](#2-lancer-le-vrai-système-multi-agents)
+3. [Utiliser le vrai CNN](#3-utiliser-le-vrai-cnn)
+4. [Tests](#4-tests)
+5. [Évaluations et résultats](#5-évaluations-et-résultats)
+6. [Architecture](#6-architecture)
+7. [Problèmes fréquents](#7-problèmes-fréquents)
+8. [Structure du dépôt et équipe](#8-structure-du-dépôt)
+
+---
+
+## 1. Démarrage rapide (Windows)
+
+Prérequis : **Python 3.10 à 3.13** et **Git**. Pas besoin de GPU.
+
+Ouvrir un terminal (**cmd** ou **PowerShell**) :
+
+```bat
+git clone https://github.com/Bilal-Jellaoui/skin-lesion-sma.git
+cd skin-lesion-sma
+
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+> PowerShell refuse `activate` ? Lancer une fois
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, puis réessayer.
+> Linux / macOS : `source venv/bin/activate` à la place de `venv\Scripts\activate`.
+
+Lancer l'interface en **mode démonstration** (sans agents, probabilités simulées, vraie logique floue) :
+
+```bat
+streamlit run app/streamlit_app.py
+```
+
+Le navigateur s'ouvre sur http://localhost:8501. Déposer une image (jpg, png ou bmp) pour voir la classe,
+la confiance floue et les règles déclenchées.
+
+## 2. Lancer le vrai système multi-agents
+
+Il faut **3 terminaux**, tous ouverts à la racine du dépôt avec l'environnement activé
+(`venv\Scripts\activate` dans chacun).
+
+| Terminal | Commande | Rôle |
+| --- | --- | --- |
+| 1 | `spade run` | serveur XMPP intégré à SPADE (le laisser ouvert) |
+| 2 | `python -m agents.run_agents --mock-cnn` | les 4 agents, avec un CNN simulé |
+| 3 | `streamlit run app/streamlit_app.py` | l'interface |
+
+Le terminal 2 doit afficher `[ok] coordinator démarré`, … puis `SMA prêt.`
+L'interface indique alors « Serveur XMPP détecté » et passe par les vrais agents ; sinon elle reste en
+mode démonstration. Chaque message échangé est journalisé dans `results/messages_log.jsonl`.
+
+Pour utiliser le vrai CNN, remplacer la commande du terminal 2 par `python -m agents.run_agents`
+(voir section 3).
+
+Variables d'environnement facultatives : `AGENT_PASSWORD` (mot de passe des agents, `change_me` par
+défaut), `AGENT_TIMEOUT` (délai d'attente en secondes, 15 par défaut), `MODEL_PATH`.
+
+## 3. Utiliser le vrai CNN
+
+Le modèle entraîné (v2, ≈ 17 Mo) n'est **pas** dans le dépôt : il est partagé par Google Drive.
+
+1. Télécharger `efficientnet.keras` depuis le Drive :
+   [dossier skin-lesion-sma/models](LIEN_DRIVE_A_COMPLETER).
+2. Le placer dans `models/` (à côté de `models/class_names.json`, déjà présent).
+3. Vérifier qu'il se charge :
+
+   ```bat
+   python -m evaluation.check_model
+   ```
+
+4. Lancer les agents sans `--mock-cnn` : `python -m agents.run_agents`.
+   Le modèle est chargé une seule fois au démarrage (environ 5 s sur processeur).
+
+Réglages d'entraînement : `models/model_card.json`. Pour reproduire la v2 : `notebooks/02_cnn_training.ipynb`
+au commit `81e7d83` (`git checkout 81e7d83 -- notebooks/02_cnn_training.ipynb`), sur Colab avec un GPU T4,
+graine 42.
+
+## 4. Tests
+
+Aucun de ces tests n'a besoin du jeu de données.
+
+```bat
+pytest                                  :: tous les tests (logique floue, agents, métriques)
+python tests/test_fuzzy.py              :: logique floue et contrat avec le coordinateur
+```
+
+Deux tests sont ignorés tant qu'il manque quelque chose : la chaîne complète des agents (lancer `spade run`
+dans un autre terminal) et le test du vrai CNN (placer `models/efficientnet.keras`).
+
+Les **6 scénarios du cahier des charges** (image nette, floue, sombre, ambiguë, non-image, agent arrêté),
+avec `spade run` dans un autre terminal :
+
+```bat
+python -m agents.demo_scenarios
+```
+
+Résultat attendu : `6/6 scénarios OK`.
+
+## 5. Évaluations et résultats
+
+Ces scripts relisent les prédictions déjà enregistrées dans `results/cnn/` : ni modèle ni images nécessaires.
+
+```bat
+python -m evaluation.eval_fuzzy --val results/cnn/val_predictions.csv --test results/cnn/test_predictions.csv
+python -m evaluation.melanoma_safety_net     :: seuil du filet de sécurité mélanome (choisi sur la validation)
+python -m evaluation.error_analysis          :: analyse des erreurs du CNN
+python -m evaluation.ensemble_v2_v3          :: moyenne v2 + v3
+```
+
+Ceux-ci demandent le modèle **et** les images HAM10000 (voir [`docs/demo/README.md`](docs/demo/README.md)) :
+
+```bat
+python -m evaluation.demo_images --images data/ham_subset           :: prépare les images de la démo
+python -m evaluation.degradation_test --images data/ham_subset --n 150
+python -m evaluation.end_to_end                                     :: test complet avec le vrai CNN + temps
+```
+
+Résultats du CNN v2 sur les 1 502 images de test (découpage par `lesion_id`, test jamais utilisé pour
+un choix) :
+
+| Accuracy | Balanced accuracy | F1 macro | F1 pondéré |
+| --- | --- | --- | --- |
+| 0,826 | 0,719 | 0,706 | 0,826 |
+
+Détails par classe : `results/cnn/test_metrics.md`. Décision floue : `results/fuzzy/eval_fuzzy.json`.
+
+### Données
+
+HAM10000 (licence CC BY-NC 4.0) : Harvard Dataverse, doi 10.7910/DVN/DBW86T, ou Kaggle. Placer les images
+dans `data/images/` et `HAM10000_metadata.csv` dans `data/`. Découpage Train / Validation / Test
+**par `lesion_id`** (jamais par image) pour éviter la fuite de données : `results/eda/splits.csv`.
+
+## 6. Architecture
 
 | Agent | Rôle |
 | --- | --- |
 | `CoordinatorAgent` | Orchestre les échanges, gère les délais, relance une seule fois si le résultat est incertain |
 | `QualityAgent` | Contrôle la qualité de l'image, la prétraite (224 × 224) ou la refuse |
-| `ClassificationAgent` | Classe l'image avec un CNN (EfficientNetB0, 7 classes) |
-| `DecisionAgent` | Évalue la confiance par logique floue ; demande une réanalyse si besoin |
+| `ClassificationAgent` | Classe l'image avec le CNN (EfficientNetB0, 7 classes) |
+| `DecisionAgent` | Évalue la confiance par logique floue, applique le filet de sécurité mélanome, demande une réanalyse si besoin |
 
-Le protocole de messages est décrit dans [`docs/messages.md`](docs/messages.md).
+Documentation : [`docs/messages.md`](docs/messages.md) (protocole),
+[`docs/logique_floue.md`](docs/logique_floue.md) (variables, fonctions d'appartenance, règles, seuils),
+[`docs/sequence_sma.png`](docs/sequence_sma.png) (diagramme de séquence UML).
 
-## Installation
+## 7. Problèmes fréquents
 
-Prérequis : Python 3.10 ou plus.
+| Symptôme | Solution |
+| --- | --- |
+| `Could not connect to the XMPP server at localhost:5222` | `spade run` n'est pas lancé : l'ouvrir dans un autre terminal |
+| L'interface reste en « mode démonstration » | même cause ; recharger la page après avoir lancé `spade run` et les agents |
+| `ModuleNotFoundError: No module named 'agents'` | lancer les commandes depuis la **racine** du dépôt, avec `python -m …` |
+| `ModuleNotFoundError` (skfuzzy, spade, cv2…) | l'environnement n'est pas activé : `venv\Scripts\activate` |
+| `models/efficientnet.keras` introuvable | télécharger le modèle (section 3) ou ajouter `--mock-cnn` |
+| `DecisionAgent injoignable (timeout)` | un agent est arrêté : relancer le terminal 2 |
 
-```bash
-python -m venv venv
-venv\Scripts\activate            # Linux / macOS : source venv/bin/activate
-pip install -r requirements.txt
-```
-
-## Lancer l'interface
-
-**Mode démonstration (sans agents)** : probabilités simulées, logique floue réelle.
-
-```bash
-streamlit run app/streamlit_app.py
-```
-
-**Avec le vrai système multi-agents** (3 terminaux, tous à la racine du dépôt) :
-
-```bash
-# Terminal 1 : serveur XMPP intégré de SPADE
-spade run
-
-# Terminal 2 : les agents (Windows : set AGENT_PASSWORD=...  ;  Linux : export AGENT_PASSWORD=...)
-python -m agents.run_agents                       # vrai CNN (models/efficientnet.keras requis)
-python -m agents.run_agents --mock-cnn            # CNN simulé
-
-# Terminal 3 : l'interface
-streamlit run app/streamlit_app.py
-```
-
-L'interface détecte automatiquement le serveur XMPP ; sinon elle reste en mode démonstration.
-Tous les messages échangés sont journalisés dans `results/messages_log.jsonl`.
-
-## Données et modèle (non versionnés)
-
-- HAM10000 (licence CC BY-NC 4.0) : Harvard Dataverse, doi 10.7910/DVN/DBW86T, ou Kaggle.
-  Placer les images dans `data/images/` et `HAM10000_metadata.csv` dans `data/`.
-- Découpage Train / Validation / Test **par `lesion_id`** (jamais par image) pour éviter la fuite de données.
-- Modèle entraîné (v2) : `models/efficientnet.keras` (≈ 17 Mo, non versionné) et `models/class_names.json`.
-  **Téléchargement :** [efficientnet.keras sur Google Drive](LIEN_DRIVE_A_COMPLETER) (lien de partage
-  « Tous les utilisateurs disposant du lien », dossier `skin-lesion-sma/models/` du Drive du Membre 1).
-  Le placer dans `models/`, puis vérifier : `python -m evaluation.check_model` (et `pytest tests/test_agents.py -k vrai_cnn`).
-- Reproduire la v2 : `notebooks/02_cnn_training.ipynb` au commit `81e7d83`
-  (`git checkout 81e7d83 -- notebooks/02_cnn_training.ipynb`), sur Colab avec un GPU T4, graine 42 ;
-  réglages complets dans `models/model_card.json` et `notebooks/README.md`.
-
-## Tests et évaluation
-
-```bash
-pytest tests/test_agents.py -v                     # agents : protocole, QualityAgent, décision, filet mélanome
-                                                   # (+ chaîne complète si `spade run` tourne, + vrai CNN si le modèle est là)
-python tests/test_fuzzy.py                         # logique floue et contrat avec le coordinateur
-python -m agents.demo_scenarios                    # 6 scénarios du cahier des charges (SMA)
-python -m evaluation.eval_fuzzy --val results/cnn/val_predictions.csv --test results/cnn/test_predictions.csv   # décision floue
-python -m evaluation.melanoma_safety_net           # seuil du filet de sécurité mélanome (choisi sur la validation)
-python -m evaluation.error_analysis                # analyse des erreurs du CNN (results/cnn/error_analysis.md)
-python -m evaluation.ensemble_v2_v3                # moyenne v2 + v3 : second agent de classification ?
-```
-
-Avec les images HAM10000 (dossier `data/ham_subset/`, non versionné) et le modèle :
-
-```bash
-python -m evaluation.demo_images --images data/ham_subset    # 14 images de test + cas ambigu, filet mélanome, images déformées -> data/demo/
-python -m evaluation.degradation_test --images data/ham_subset --n 150   # la confiance baisse-t-elle avec le flou ?
-spade run                                                    # (autre terminal)
-python -m evaluation.end_to_end                              # test complet avec le vrai CNN + temps d'analyse
-```
-
-Documentation : [`docs/messages.md`](docs/messages.md) (protocole), [`docs/logique_floue.md`](docs/logique_floue.md)
-(variables, fonctions d'appartenance, règles, seuils), [`docs/sequence_sma.png`](docs/sequence_sma.png) (diagramme UML),
-[`docs/demo/`](docs/demo/) (images de la démonstration).
-
-## Structure du dépôt
+## 8. Structure du dépôt
 
 ```
 agents/          agents SPADE, protocole, client de l'interface
 fuzzy/           système d'inférence floue (scikit-fuzzy)
 app/             interface Streamlit
-evaluation/      évaluation du CNN et de la décision floue
+evaluation/      évaluation du CNN, de la décision floue et du SMA
 notebooks/       analyse des données et entraînement du CNN
 docs/            protocole de messages, logique floue, diagramme UML, démo
 tests/           tests des agents (pytest) et de la logique floue
-models/ data/ results/   non versionnés (voir .gitignore)
+results/         métriques, prédictions et figures
+models/          class_names.json et model_card.json (le modèle .keras n'est pas versionné)
 ```
 
-## Équipe
+### Équipe
 
 | Membre | Responsabilité | Branche |
 | --- | --- | --- |
