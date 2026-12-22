@@ -236,6 +236,7 @@ smoke_test/
 
 # Generated results to ignore
 results/preprocessed/
+results/heatmaps/
 results/test_images/
 results/messages_log.jsonl
 

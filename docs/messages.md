@@ -25,10 +25,13 @@ d'un test complet avec le vrai CNN (`results/e2e/`).
 | 6 | Coordinator → Decision | request | EVALUATE_CONFIDENCE | `{"probabilities", "quality_score", "allow_reanalyze": bool}` |
 | 7 | Decision → Coordinator | inform | DECISION_RESULT | `{"confidence" (0-100), "level": Low/Medium/High, "status": CLAIR/INCERTAIN, "p1", "margin", "fired_rules", "melanoma_alert": bool, "warning"?}` |
 | 8 | Decision → Coordinator | request | REANALYZE | `{"reason"}` |
-| 9 | Coordinator → Interface | inform | FINAL_RESULT | `{"predicted_class", "probabilities", "confidence", "level", "status", "quality_score", "reanalyzed", "warning"?}` |
+| 8b | Coordinator → Explainability | request | GENERATE_HEATMAP | `{"preprocessed_path", "target_class"}` (envoyé juste après la classification, sans attendre la réponse) |
+| 8c | Explainability → Coordinator | inform | HEATMAP_RESULT | `{"heatmap_path", "target_class", "edge_attention": bool, "simulated": bool}` (carte 224 × 224 en niveaux de gris) |
+| 9 | Coordinator → Interface | inform | FINAL_RESULT | `{"predicted_class", "probabilities", "confidence", "level", "status", "quality_score", "reanalyzed", "warning"?, "heatmap"?}` (`heatmap` = contenu de HEATMAP_RESULT) |
 | 9b | Coordinator → Interface | refuse | IMAGE_REJECTED | `{"reason"}` (image refusée : arrêt du traitement) |
 | 10a | Classification → Coordinator | failure | ERROR | `{"error"}` (échec de la prédiction) |
 | 10b | Decision → Coordinator | failure | ERROR | `{"error"}` (données invalides pour la logique floue) |
+| 10d | Explainability → Coordinator | failure | ERROR | `{"error", "target_class"}` (l'analyse se termine sans carte) |
 | 10c | Coordinator → Interface | failure | ERROR | `{"error"}` (agent injoignable après `AGENT_TIMEOUT`, erreur d'un agent, réponse inattendue, `image_path` manquant) |
 
 `?` = champ présent seulement dans certains cas. `warning` n'existe que si le **filet de sécurité
@@ -40,8 +43,15 @@ Un message dont le corps n'est pas un JSON valide n'obtient pas de réponse : il
 `direction = "invalid"` puis ignoré (aucun plantage). Si l'interface ne reçoit rien, `agents/client.py`
 fabrique localement une réponse `ERROR` (« Pas de réponse du Coordinator ») : ce n'est pas un message échangé.
 
-Types réservés, déclarés dans `agents/protocol.py` mais pas encore utilisés : `GENERATE_HEATMAP`,
-`HEATMAP_RESULT` (option Grad-CAM), `PING`, `PONG`.
+Types réservés, déclarés dans `agents/protocol.py` mais pas encore utilisés : `PING`, `PONG`.
+
+## Contrat avec l'ExplainabilityAgent
+- Il travaille **en parallèle** du DecisionAgent : ses réponses peuvent s'intercaler dans celles de la
+  chaîne principale, le Coordinator les met de côté.
+- Si la réanalyse change la classe prédite, le Coordinator demande une nouvelle carte ; seule la carte
+  de la classe finale est transmise à l'interface.
+- Il est **facultatif** : agent arrêté ou en erreur, le résultat final est envoyé sans `heatmap`, après
+  au plus `HEATMAP_TIMEOUT` secondes (4 par défaut).
 
 ## Contrat avec le DecisionAgent (Membre 3)
 - Le Coordinator envoie `EVALUATE_CONFIDENCE` avec `allow_reanalyze=true` à la 1re passe.

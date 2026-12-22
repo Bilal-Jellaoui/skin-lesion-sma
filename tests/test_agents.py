@@ -5,9 +5,9 @@
 Sans serveur XMPP : protocole, QualityAgent (image nette, floue, sombre, surexposee, vide,
 non image, trop petite, format refuse), moyenne des probabilites du Coordinateur, CNN simule,
 DecisionAgent (contrat REANALYZE / DECISION_RESULT, filet de securite melanome).
-Avec un serveur XMPP lance (`spade run`) : la chaine complete des 4 agents (CNN simule) sur
+Avec un serveur XMPP lance (`spade run`) : la chaine complete des 5 agents (CNN simule) sur
 les scenarios du cahier des charges. Sinon ces tests sont ignores (skip).
-Avec models/efficientnet.keras et TensorFlow : un test du vrai CNN.
+Avec models/efficientnet.keras et TensorFlow : le vrai CNN et la carte Grad-CAM.
 """
 import asyncio
 import json
@@ -26,7 +26,9 @@ sys.path.insert(0, str(ROOT))
 from agents import config, protocol  # noqa: E402
 from agents.cnn_wrapper import CNN  # noqa: E402
 from agents.coordinator import average  # noqa: E402
+from agents.explainability_agent import Explainer  # noqa: E402
 from agents.quality_agent import check_image, compute_metrics  # noqa: E402
+from explainability.gradcam import overlay, peak_on_edge, simulated_heatmap  # noqa: E402
 from fuzzy.fuzzy_system import MEL_SAFETY_THRESHOLD, build_decision, melanoma_alert  # noqa: E402
 
 CLASSES = ["AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"]
@@ -46,6 +48,7 @@ def textured(seed: int = 0) -> np.ndarray:
 @pytest.fixture
 def tmp_images(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "PREPROC_DIR", str(tmp_path / "preprocessed"))
+    monkeypatch.setattr(config, "HEATMAP_DIR", str(tmp_path / "heatmaps"))
     base = textured()
     paths = {
         "nette": tmp_path / "nette.png",
@@ -92,7 +95,7 @@ def test_types_du_protocole_documentes():
     """Chaque type utilise par les agents existe dans le protocole."""
     for t in ["ANALYZE_IMAGE", "CHECK_IMAGE", "IMAGE_VALID", "IMAGE_REJECTED", "CLASSIFY",
               "PREDICTION_RESULT", "EVALUATE_CONFIDENCE", "DECISION_RESULT", "REANALYZE",
-              "FINAL_RESULT", "ERROR"]:
+              "FINAL_RESULT", "GENERATE_HEATMAP", "HEATMAP_RESULT", "ERROR"]:
         assert t in protocol.TYPES
     doc = (ROOT / "docs" / "messages.md").read_text(encoding="utf-8")
     for t in ["allow_reanalyze", "flip", "ERROR", "warning"]:
@@ -214,6 +217,93 @@ def test_qualite_faible_rend_incertain():
 
 
 # ---------------------------------------------------------------------------
+# ExplainabilityAgent : carte de chaleur, en parallele de la decision
+# ---------------------------------------------------------------------------
+def test_alerte_bord():
+    heat = np.zeros((224, 224), np.float32)
+    heat[112, 112] = 1
+    assert not peak_on_edge(heat)
+    heat[112, 215] = 2
+    assert peak_on_edge(heat)
+
+
+def test_superposition_garde_la_taille_et_les_zones_froides():
+    img = textured()[..., ::-1]
+    heat = simulated_heatmap()
+    heat[:40] = 0
+    out = overlay(img, heat)
+    assert out.shape == img.shape and out.dtype == np.uint8
+    assert np.array_equal(out[0], img[0]) and not np.array_equal(out[225], img[225])
+
+
+def test_carte_simulee(tmp_images):
+    res = Explainer(mock=True).explain(str(tmp_images["nette"]), "MEL")
+    assert res["simulated"] and res["target_class"] == "MEL" and res["edge_attention"] is False
+    assert cv2.imread(res["heatmap_path"], cv2.IMREAD_GRAYSCALE).shape == (224, 224)
+    with pytest.raises(ValueError):
+        Explainer(mock=True).explain(str(tmp_images["nette"]), "INCONNUE")
+
+
+def run_coordinator(monkeypatch, explainer_replies):
+    """Fait tourner le Coordinateur sans XMPP : NV puis MEL apres reanalyse.
+
+    explainer_replies(classe) -> contenu de la reponse, ou None (agent muet).
+    Les reponses de l'ExplainabilityAgent arrivent AVANT celles de la chaine principale.
+    """
+    from agents import coordinator as co
+    inbox, sent = [], []
+    first, second = probs(NV=0.45, MEL=0.40), probs(NV=0.10, MEL=0.80)
+
+    async def fake_send(_, msg):
+        d = protocol.parse_message(msg)
+        sent.append(d)
+        c, t = d["content"], d["type"]
+        if t == "GENERATE_HEATMAP":
+            content = explainer_replies(c["target_class"])
+            if content:
+                kind = "ERROR" if "error" in content else "HEATMAP_RESULT"
+                inbox.insert(0, ("ExplainabilityAgent", kind,
+                                 {"target_class": c["target_class"], **content}))
+        elif t == "CHECK_IMAGE":
+            inbox.append(("QualityAgent", "IMAGE_VALID",
+                          {"quality_score": 0.8, "preprocessed_path": "x.png"}))
+        elif t == "CLASSIFY":
+            inbox.append(("ClassificationAgent", "PREDICTION_RESULT",
+                          {"probabilities": second if c["flip"] else first}))
+        elif t == "EVALUATE_CONFIDENCE":
+            kind, content = build_decision(c)
+            inbox.append(("DecisionAgent", kind, content))
+
+    async def fake_recv(_, timeout, cid=None):
+        if not inbox:
+            return None
+        sender, kind, content = inbox.pop(0)
+        return None, {"sender": sender, "type": kind, "content": content,
+                      "performative": "failure" if kind == "ERROR" else "inform"}
+
+    monkeypatch.setattr(co, "send", fake_send)
+    monkeypatch.setattr(co, "recv", fake_recv)
+    b = co.CoordinatorAgent.Orchestrate()
+    b.heatmaps = {}
+    asyncio.run(b.process("i@localhost", "cid", {"image_path": "x.jpg"}))
+    return sent
+
+
+def test_carte_redemandee_si_la_reanalyse_change_la_classe(monkeypatch):
+    sent = run_coordinator(monkeypatch, lambda c: {"heatmap_path": f"{c}.png"})
+    assert [d["content"]["target_class"] for d in sent if d["type"] == "GENERATE_HEATMAP"] == ["NV", "MEL"]
+    final = sent[-1]
+    assert final["type"] == "FINAL_RESULT" and final["content"]["predicted_class"] == "MEL"
+    assert final["content"]["heatmap"]["heatmap_path"] == "MEL.png"  # jamais la carte de NV
+
+
+@pytest.mark.parametrize("reply", [None, {"error": "modele illisible"}])
+def test_resultat_sans_carte_si_explicabilite_absente_ou_en_erreur(monkeypatch, reply):
+    final = run_coordinator(monkeypatch, lambda c: reply)[-1]
+    assert final["type"] == "FINAL_RESULT" and "heatmap" not in final["content"]
+
+
+# ---------------------------------------------------------------------------
 # Chaine complete des agents (necessite `spade run`)
 # ---------------------------------------------------------------------------
 def xmpp_up() -> bool:
@@ -227,6 +317,7 @@ def xmpp_up() -> bool:
 @pytest.mark.skipif(not xmpp_up(), reason="serveur XMPP absent (lancer : spade run)")
 def test_chaine_complete_des_agents(tmp_images, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "TIMEOUT", 5.0)
+    monkeypatch.setattr(config, "HEATMAP_TIMEOUT", 2.0)
     monkeypatch.setattr(protocol, "LOG_FILE", tmp_path / "log.jsonl")
     from agents.client import analyze_image_async
     from agents.run_agents import build_agents
@@ -242,17 +333,23 @@ def test_chaine_complete_des_agents(tmp_images, tmp_path, monkeypatch):
             out = {k: await analyze_image_async(str(tmp_images[k]), wait=20)
                    for k in ["nette", "floue", "texte"]}
             out["ambigu"] = await analyze_image_async(str(amb), wait=20)
+            await agents["explainability"].stop()
+            await asyncio.sleep(1)
+            out["sans_explication"] = await analyze_image_async(str(tmp_images["nette"]), wait=20)
             await agents["decision"].stop()
             await asyncio.sleep(1)
             out["agent_eteint"] = await analyze_image_async(str(tmp_images["nette"]), wait=20)
         finally:
             for name, a in agents.items():
-                if name != "decision":
+                if name not in ("decision", "explainability"):
                     await a.stop()
         return out
 
     out = asyncio.run(scenario())
     assert out["nette"]["type"] == "FINAL_RESULT"
+    assert Path(out["nette"]["content"]["heatmap"]["heatmap_path"]).exists()
+    assert out["sans_explication"]["type"] == "FINAL_RESULT"  # agent facultatif eteint : pas d'erreur
+    assert "heatmap" not in out["sans_explication"]["content"]
     assert out["floue"]["type"] == "IMAGE_REJECTED"
     assert out["texte"]["type"] == "IMAGE_REJECTED"
     assert out["ambigu"]["type"] == "FINAL_RESULT" and out["ambigu"]["content"]["reanalyzed"]
@@ -275,3 +372,17 @@ def test_vrai_cnn(tmp_images):
     assert sum(p.values()) == pytest.approx(1.0, abs=1e-4)
     p_flip = cnn.predict(str(tmp_images["nette"]), flip=True)
     assert set(p_flip) == set(CLASSES)
+
+
+@pytest.mark.skipif(not (ROOT / config.MODEL_PATH).exists(), reason="models/efficientnet.keras absent")
+def test_vraie_carte_gradcam(tmp_images):
+    pytest.importorskip("tensorflow")
+    os.chdir(ROOT)
+    ex = Explainer()
+    maps = []
+    for c in ["MEL", "NV"]:
+        res = ex.explain(str(tmp_images["nette"]), c)
+        assert not res["simulated"]
+        maps.append(cv2.imread(res["heatmap_path"], cv2.IMREAD_GRAYSCALE))
+        assert maps[-1].shape == (224, 224) and maps[-1].max() == 255
+    assert not np.array_equal(*maps)  # la carte depend de la classe expliquee
