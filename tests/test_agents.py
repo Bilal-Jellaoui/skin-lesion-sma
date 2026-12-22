@@ -5,7 +5,7 @@
 Sans serveur XMPP : protocole, QualityAgent (image nette, floue, sombre, surexposee, vide,
 non image, trop petite, format refuse), moyenne des probabilites du Coordinateur, CNN simule,
 DecisionAgent (contrat REANALYZE / DECISION_RESULT, filet de securite melanome).
-Avec un serveur XMPP lance (`spade run`) : la chaine complete des 5 agents (CNN simule) sur
+Avec un serveur XMPP lance (`spade run`) : la chaine complete des agents (CNN simule) sur
 les scenarios du cahier des charges. Sinon ces tests sont ignores (skip).
 Avec models/efficientnet.keras et TensorFlow : le vrai CNN et la carte Grad-CAM.
 """
@@ -15,6 +15,7 @@ import os
 import socket
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -49,6 +50,8 @@ def textured(seed: int = 0) -> np.ndarray:
 def tmp_images(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "PREPROC_DIR", str(tmp_path / "preprocessed"))
     monkeypatch.setattr(config, "HEATMAP_DIR", str(tmp_path / "heatmaps"))
+    monkeypatch.setattr(config, "ADAPTATION_DIR", str(tmp_path / "adaptation"))
+    monkeypatch.setattr(config, "REVIEWS_DIR", str(tmp_path / "reviews"))
     base = textured()
     paths = {
         "nette": tmp_path / "nette.png",
@@ -285,6 +288,7 @@ def run_coordinator(monkeypatch, explainer_replies):
     monkeypatch.setattr(co, "recv", fake_recv)
     b = co.CoordinatorAgent.Orchestrate()
     b.heatmaps = {}
+    b.agent = SimpleNamespace(remember=lambda *_: None)
     asyncio.run(b.process("i@localhost", "cid", {"image_path": "x.jpg"}))
     return sent
 

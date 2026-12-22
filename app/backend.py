@@ -99,6 +99,32 @@ def heatmap_overlay(image_bytes: bytes, heatmap_path: str):
     return jpg.tobytes() if ok else None
 
 
+def send_review(analysis_id: str, correct_class: str, file_name: str) -> dict:
+    """Transmet l'avis de l'utilisateur au SMA. Renvoie {ok, reason, messages_log, ...}."""
+    from agents.client import submit_review
+    return _review_answer(submit_review(analysis_id, correct_class, file_name), "REVIEW_RESULT")
+
+
+def reset_model() -> dict:
+    """Demande au SMA de revenir au modèle d'origine."""
+    from agents.client import reset_learning
+    return _review_answer(reset_learning(), "LEARNING_RESET")
+
+
+def _review_answer(res: dict, expected: str) -> dict:
+    c = res.get("content", {})
+    ok = res.get("type") == expected
+    return {**c, "ok": ok, "messages_log": _read_journal(res.get("conversation_id"))[0],
+            "reason": c.get("reason") or c.get("error") or ("" if ok else "réponse inattendue")}
+
+
+def learning_status() -> dict:
+    """État du dernier apprentissage, écrit par le LearningAgent ({} si aucun avis)."""
+    from agents import config
+    from learning.store import read_status
+    return read_status(config.ADAPTATION_DIR)
+
+
 def _read_journal(conversation_id: str) -> tuple:
     """Journal des messages (une ligne par message envoye) + contenu du dernier DECISION_RESULT."""
     from agents.protocol import read_log
@@ -125,6 +151,7 @@ def _from_client(res: dict) -> dict:
             "p1": decision.get("p1"), "margin": decision.get("margin"),
             "messages_log": journal, "reanalysed": bool(c.get("reanalyzed", False)),
             "warning": c.get("warning") or decision.get("warning"),
+            "analysis_id": res.get("conversation_id"),  # pour donner un avis sur cette analyse
             "heatmap": c.get("heatmap"),  # None si l'agent Explicabilité n'a pas répondu
         }
     if kind == "IMAGE_REJECTED":

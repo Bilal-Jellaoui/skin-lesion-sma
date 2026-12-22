@@ -1,7 +1,8 @@
 @startuml sequence_sma
 ' Diagramme UML de séquence des messages du SMA (Groupe 12)
 ' Source : agents/coordinator.py, agents/quality_agent.py, agents/classification_agent.py,
-'          agents/decision_agent.py, agents/explainability_agent.py, agents/client.py, docs/messages.md
+'          agents/decision_agent.py, agents/explainability_agent.py, agents/learning_agent.py, agents/client.py,
+'          docs/messages.md
 ' Rendu  : java -jar plantuml.jar -charset UTF-8 -tpng sequence_sma.puml
 skinparam dpi 150
 skinparam defaultFontName Arial
@@ -30,6 +31,7 @@ participant "QualityAgent" as Q
 participant "ClassificationAgent\n(CNN EfficientNetB0)" as K
 participant "DecisionAgent\n(logique floue)" as D
 participant "ExplainabilityAgent\n(Grad-CAM)" as X
+participant "LearningAgent\n(avis)" as L
 
 U -> I : charge une image,\nclique « Analyser »
 I -> C : <b>request</b> ANALYZE_IMAGE\n{image_path}
@@ -79,6 +81,26 @@ else image valide
 
   C --> I : <b>inform</b> FINAL_RESULT\n{predicted_class, probabilities, confidence,\nlevel, status, quality_score, reanalyzed, warning?, heatmap?}
   I --> U : classe, probabilités,\nconfiance, statut,\ncarte de chaleur, journal des messages
+end
+
+opt l'utilisateur donne son avis sur la réponse
+  U -> I : « correct », ou\nla bonne classe
+  I -> C : <b>request</b> SUBMIT_REVIEW\n{analysis_id, correct_class, file_name}
+  activate C
+  C -> L : <b>request</b> LEARN_REVIEW\n{preprocessed_path, predicted_class, correct_class, file_name}
+  activate L
+  alt image de validation ou de test
+    L --> C : <b>inform</b> REVIEW_RESULT\n{learning=held_out} : avis noté, pas appris
+  else image utilisable
+    L -> L : apprend les cas relus,\npuis contrôle la validation
+    L --> C : <b>inform</b> REVIEW_RESULT\n{learning=updated ou refused, memory_path}
+    deactivate L
+    C -> K : <b>request</b> UPDATE_MODEL\n{memory_path}
+    K --> C : <b>inform</b> MODEL_UPDATED
+  end
+  C --> I : <b>inform</b> REVIEW_RESULT
+  deactivate C
+  I --> U : scores avant / après
 end
 
 group Cas d'erreur (à n'importe quelle étape)
