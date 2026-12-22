@@ -6,6 +6,8 @@ Branche `feature/cnn` · dossiers `notebooks/`, `models/`, `evaluation/`
 |---|---|
 | `notebooks/01_eda.ipynb` | Téléchargement, contrôle d'intégrité, EDA, stats qualité, découpage par `lesion_id` |
 | `notebooks/02_cnn_training.ipynb` | EfficientNetB0 en 2 phases, évaluation, export du modèle et des prédictions |
+| `notebooks/03_cnn_isic2019.ipynb` | Même EfficientNetB0 224 × 224, Train élargi aux images ISIC 2019 hors HAM10000 (même validation et même Test) ; option B3 300 × 300 hors cahier des charges |
+| `training/isic2019.py` | Sélection des images ISIC 2019 sans fuite vers la validation / le Test, correspondance des classes (`pytest training`) |
 | `evaluation/metrics.py` | Métriques (sans TensorFlow), matrices de confusion, évaluation CLAIR / INCERTAIN |
 | `evaluation/test_metrics.py` | Tests unitaires : `pytest evaluation` |
 | `evaluation/calibration.py` | Ajustement des biais de décision par classe, appris sur la validation (compense l'effet des poids de classes sur l'accuracy) |
@@ -29,6 +31,11 @@ Branche `feature/cnn` · dossiers `notebooks/`, `models/`, `evaluation/`
    - Si Colab coupe : relancer *Exécuter tout*. `RESUME = True` saute les phases terminées et
      reprend une phase interrompue à la dernière époque complète.
    - Trop lent ou mémoire saturée : `BACKBONE = "mobilenetv2"` (repli prévu) ou `BATCH_SIZE = 16`.
+3 bis. *(Plus de données)* Ouvrir `03_cnn_isic2019.ipynb`, **GPU T4**, *Exécuter tout*.
+   Télécharge ISIC 2019 (9,1 Go) depuis le serveur officiel, sans jeton. ≈ 2 h au total ;
+   sorties dans `runs/isic2019_b0/`. Même contrat d'entrée (224 × 224) que le modèle officiel.
+   Avec l'option B3 (300 × 300), l'agent de classification, qui redimensionne en 224, devrait
+   lire la taille dans `model_card.json`.
 4. Copier `MyDrive/skin-lesion-sma/results/` dans le dépôt et le committer
    (figures, métriques, `splits.csv` : aucune image). **Ne pas committer** `data/`,
    `models/`, `checkpoints/`.
