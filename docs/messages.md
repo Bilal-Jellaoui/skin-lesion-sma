@@ -29,6 +29,14 @@ d'un test complet avec le vrai CNN (`results/e2e/`).
 | 8c | Explainability → Coordinator | inform | HEATMAP_RESULT | `{"heatmap_path", "target_class", "edge_attention": bool, "simulated": bool}` (carte 224 × 224 en niveaux de gris) |
 | 9 | Coordinator → Interface | inform | FINAL_RESULT | `{"predicted_class", "probabilities", "confidence", "level", "status", "quality_score", "reanalyzed", "warning"?, "heatmap"?}` (`heatmap` = contenu de HEATMAP_RESULT) |
 | 9b | Coordinator → Interface | refuse | IMAGE_REJECTED | `{"reason"}` (image refusée : arrêt du traitement) |
+| 11 | Interface → Coordinator | request | SUBMIT_REVIEW | `{"analysis_id", "correct_class", "file_name"}` (`analysis_id` = `conversation_id` de l'analyse relue) |
+| 12 | Coordinator → Learning | request | LEARN_REVIEW | `{"preprocessed_path", "predicted_class", "correct_class", "file_name"}` |
+| 13a | Learning → Coordinator → Interface | inform | REVIEW_RESULT | `{"learning": updated/refused/held_out/unavailable, "reason", "n_reviews", "n_usable", "n_correct", "strength"?, "memory_path"?, "validation_before"?, "validation_after"?, "reviewed_right_before"?, "reviewed_right_after"?}` |
+| 13b | Learning → Coordinator → Interface | refuse | REVIEW_REJECTED | `{"reason"}` (classe inconnue, image ou analyse introuvable) |
+| 14 | Coordinator → Classification | request | UPDATE_MODEL | `{"memory_path"}` (`null` : revenir au modèle d'origine) |
+| 15 | Classification → Coordinator | inform | MODEL_UPDATED | `{"adapted": bool}` |
+| 16 | Interface → Coordinator → Learning | request | RESET_LEARNING | `{}` |
+| 17 | Learning → Coordinator → Interface | inform | LEARNING_RESET | `{"n_reviews": 0}` |
 | 10a | Classification → Coordinator | failure | ERROR | `{"error"}` (échec de la prédiction) |
 | 10b | Decision → Coordinator | failure | ERROR | `{"error"}` (données invalides pour la logique floue) |
 | 10d | Explainability → Coordinator | failure | ERROR | `{"error", "target_class"}` (l'analyse se termine sans carte) |
@@ -53,6 +61,17 @@ Types réservés, déclarés dans `agents/protocol.py` mais pas encore utilisés
 - Il est **facultatif** : agent arrêté ou en erreur, le résultat final est envoyé sans `heatmap`, après
   au plus `HEATMAP_TIMEOUT` secondes (4 par défaut).
 
+## Contrat avec le LearningAgent
+- Un avis porte sur une analyse déjà faite : le Coordinator garde les 50 dernières en mémoire.
+- L'agent décide seul s'il apprend (`learning`) : `updated` (correction adoptée), `refused` (elle ferait
+  trop baisser la validation), `held_out` (image de validation ou de test, jamais apprise),
+  `unavailable` (CNN simulé ou référence absente). Dans tous les cas l'avis est enregistré.
+- Il ne touche pas aux autres agents : si `memory_path` est présent, le Coordinator envoie `UPDATE_MODEL`
+  à l'agent Classification et n'informe l'interface qu'après `MODEL_UPDATED`.
+- Il est **facultatif** : agent arrêté, les analyses fonctionnent, seul l'envoi d'un avis renvoie `ERROR`.
+
+Détails et mesures : [`apprentissage.md`](apprentissage.md).
+
 ## Contrat avec le DecisionAgent (Membre 3)
 - Le Coordinator envoie `EVALUATE_CONFIDENCE` avec `allow_reanalyze=true` à la 1re passe.
 - Si le statut est INCERTAIN **et** `allow_reanalyze=true`, le DecisionAgent répond `REANALYZE`
@@ -67,10 +86,11 @@ Types réservés, déclarés dans `agents/protocol.py` mais pas encore utilisés
 
 ## Contrat avec l'interface (Membre 3)
 ```python
-from agents.client import analyze_image
+from agents.client import analyze_image, submit_review
 from agents.protocol import read_log
 res = analyze_image("chemin/image.jpg")      # res["type"] : FINAL_RESULT | IMAGE_REJECTED | ERROR
 journal = read_log(res["conversation_id"])   # pour le panneau « Journal des messages »
+submit_review(res["conversation_id"], "MEL", "image.jpg")   # avis : la vraie classe est MEL
 ```
 Les agents doivent tourner (`python -m agents.run_agents`) et le serveur XMPP aussi.
 

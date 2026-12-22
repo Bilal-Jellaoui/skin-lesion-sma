@@ -12,6 +12,7 @@ from agents import config
 from agents.classification_agent import ClassificationAgent
 from agents.coordinator import CoordinatorAgent
 from agents.explainability_agent import ExplainabilityAgent
+from agents.learning_agent import LearningAgent
 from agents.quality_agent import QualityAgent
 
 
@@ -29,6 +30,7 @@ def build_agents(mock_cnn: bool, mock_decision: bool) -> dict:
                                               config.PASSWORD, mock=mock_cnn),
         "explainability": ExplainabilityAgent(config.EXPLAINABILITY_JID,
                                               config.PASSWORD, mock=mock_cnn),
+        "learning": LearningAgent(config.LEARNING_JID, config.PASSWORD, mock=mock_cnn),
     }
 
 

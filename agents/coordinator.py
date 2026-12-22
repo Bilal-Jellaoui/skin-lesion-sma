@@ -1,5 +1,6 @@
 """CoordinatorAgent : orchestration, timeouts, relance unique, fusion des résultats."""
 import asyncio
+from collections import OrderedDict
 
 from spade.agent import Agent
 from spade.behaviour import CyclicBehaviour
@@ -10,6 +11,7 @@ from agents.protocol import (FAILURE, INFORM, REFUSE, REQUEST, bare_jid,
 
 NAME = "CoordinatorAgent"
 EXPLAINER = "ExplainabilityAgent"
+MAX_ANALYSES = 50  # analyses gardées en mémoire, sur lesquelles un avis peut être donné
 
 
 class AgentTimeout(Exception):
@@ -32,12 +34,14 @@ class CoordinatorAgent(Agent):
             if res is None:
                 return
             msg, data = res
-            if data["type"] != "ANALYZE_IMAGE":
+            handlers = {"ANALYZE_IMAGE": self.process, "SUBMIT_REVIEW": self.review,
+                        "RESET_LEARNING": self.reset_learning}
+            if data["type"] not in handlers:
                 return
             iface, cid = bare_jid(msg), data["conversation_id"]
             self.heatmaps = {}  # classe -> réponse de l'ExplainabilityAgent
             try:
-                await self.process(iface, cid, data["content"])
+                await handlers[data["type"]](iface, cid, data["content"])
             except AgentTimeout as exc:
                 await self.finish(iface, cid, FAILURE, "ERROR",
                                   {"error": f"{exc} injoignable (timeout {config.TIMEOUT:.0f}s)"})
@@ -159,7 +163,41 @@ class CoordinatorAgent(Agent):
                 final["warning"] = d["warning"]
             if heatmap:
                 final["heatmap"] = heatmap
+            self.agent.remember(cid, pre_path, predicted)
             await self.finish(iface, cid, INFORM, "FINAL_RESULT", final)
+
+        async def review(self, iface, cid, content):
+            """Avis de l'utilisateur : l'agent Apprentissage décide, puis le modèle est mis à jour."""
+            analysis = self.agent.analyses.get(content.get("analysis_id"))
+            if analysis is None:
+                await self.finish(iface, cid, REFUSE, "REVIEW_REJECTED",
+                                  {"reason": "analyse inconnue : relancez l'analyse de cette image"})
+                return
+            d = await self.ask(config.LEARNING_JID, "LearningAgent", "LEARN_REVIEW",
+                               {**analysis, "correct_class": content.get("correct_class"),
+                                "file_name": content.get("file_name")}, cid)
+            if d["type"] == "REVIEW_RESULT" and "memory_path" in d["content"]:
+                await self.update_model(cid, d["content"]["memory_path"])
+            await self.finish(iface, cid, d["performative"], d["type"], d["content"])
+
+        async def reset_learning(self, iface, cid, content):
+            d = await self.ask(config.LEARNING_JID, "LearningAgent", "RESET_LEARNING", {}, cid)
+            await self.update_model(cid, None)
+            await self.finish(iface, cid, INFORM, "LEARNING_RESET", d["content"])
+
+        async def update_model(self, cid, path):
+            """Transmet à l'agent Classification la mémoire des cas relus (None : modèle d'origine)."""
+            await self.ask(config.CLASSIFICATION_JID, "ClassificationAgent", "UPDATE_MODEL",
+                           {"memory_path": path}, cid)
+
+    def __init__(self, jid, password):
+        super().__init__(jid, password)
+        self.analyses = OrderedDict()  # conversation_id -> image prétraitée et classe annoncée
+
+    def remember(self, cid, path, predicted):
+        self.analyses[cid] = {"preprocessed_path": path, "predicted_class": predicted}
+        while len(self.analyses) > MAX_ANALYSES:
+            self.analyses.popitem(last=False)
 
     async def setup(self):
         self.add_behaviour(self.Orchestrate())

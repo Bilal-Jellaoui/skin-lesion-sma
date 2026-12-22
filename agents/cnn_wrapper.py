@@ -1,10 +1,14 @@
 """Enveloppe du CNN, isolée des agents. Mode mock pour tester sans modèle entraîné."""
+import hashlib
 import json
 import zlib
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from learning.memory import correction, log_softmax
+from learning.store import load_memory
 
 DEFAULT_CLASSES = ["AKIEC", "BCC", "BKL", "DF", "MEL", "NV", "VASC"]
 
@@ -38,6 +42,38 @@ class CNN:
         raw = json.loads(Path(classes_path).read_text(encoding="utf-8"))
         self.classes = ([raw[k] for k in sorted(raw, key=int)]
                         if isinstance(raw, dict) else list(raw))
+        last = self.model.layers[-1]  # Dense(7, softmax)
+        self.head = tuple(last.get_weights())
+        # caractéristiques et probabilités en un seul passage
+        self._both = tf.keras.Model(self.model.input, [last.input, self.model.output])
+        self.memory = None  # cas relus par l'utilisateur (LearningAgent)
+
+    @property
+    def backbone_id(self) -> str:
+        """Identifie le réseau sans sa dernière couche (donc les caractéristiques qu'il calcule)."""
+        digest = hashlib.sha1()
+        for layer in self.model.layers[:-1]:
+            for w in layer.get_weights():
+                digest.update(np.ascontiguousarray(w).tobytes())
+        return digest.hexdigest()[:12]
+
+    @property
+    def base_id(self) -> str:
+        """Identifie le modèle complet : une mémoire de cas relus ne vaut que pour lui."""
+        head = b"".join(w.tobytes() for w in self.head)
+        return hashlib.sha1(self.backbone_id.encode() + head).hexdigest()[:12]
+
+    def features(self, image_path: str, flip: bool = False) -> np.ndarray:
+        """Les 1 280 caractéristiques lues par la dernière couche."""
+        return self._both(_read_rgb(image_path, flip)[None, ...], training=False)[0].numpy()[0]
+
+    def load_memory(self, path) -> bool:
+        """Applique la mémoire des cas relus (None : modèle d'origine). Faux si elle ne convient pas."""
+        if self.mock:
+            return False
+        memory = load_memory(path) if path and Path(path).exists() else None
+        self.memory = memory if memory and memory["base_id"] == self.base_id else None
+        return self.memory is not None
 
     def predict(self, image_path: str, flip: bool = False) -> dict:
         x = _read_rgb(image_path, flip)
@@ -53,7 +89,12 @@ class CNN:
 
     def _predict_rgb(self, x: np.ndarray) -> dict:
         x = self._tf.keras.applications.efficientnet.preprocess_input(x)
-        probs = self.model(x[None, ...], training=False).numpy()[0]
+        feats, probs = (o.numpy() for o in self._both(x[None, ...], training=False))
+        if self.memory:
+            m = self.memory
+            logits = feats @ self.head[0] + self.head[1]
+            probs = np.exp(log_softmax(logits + correction(feats, m["cases"], m["weights"], m["mean"])))
+        probs = probs[0]
         return {c: float(p) for c, p in zip(self.classes, probs)}
 
     def _mock(self, image_path: str, flip: bool) -> dict:

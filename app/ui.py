@@ -17,6 +17,7 @@ MIST = "#A9BCC1"
 DANGER = "#FF8A8A"
 
 LEVEL_COLORS = {"Low": DANGER, "Medium": AMBER, "High": LENS}
+LEVEL_NAMES = {"Low": "faible", "Medium": "moyen", "High": "élevé"}
 
 CSS = """
 <style>
@@ -43,11 +44,12 @@ CSS = """
   color: var(--frost);
   font-family: var(--body);
 }
-.stApp p, .stApp li, .stApp label { font-family: var(--body); }
+[data-testid="stPopoverBody"] :is(p, label, button, div[data-baseweb]), .stApp p, .stApp li, .stApp label, .stApp button, .stApp input,
+.stApp [data-testid="stMarkdownContainer"], .stApp [data-testid="stSelectbox"] div { font-family: var(--body); }
 h1, h2, h3, h4 { font-family: var(--display) !important; letter-spacing: -0.01em; color: var(--frost); }
 #MainMenu, footer, [data-testid="stDecoration"] { display: none; }
 header[data-testid="stHeader"] { background: transparent; }
-.block-container { padding-top: 2rem; max-width: 1240px; }
+.block-container { padding: 2rem 2rem 1rem; max-width: 1280px; }
 
 /* Panneau de verre réutilisable */
 .glass {
@@ -62,12 +64,12 @@ header[data-testid="stHeader"] { background: transparent; }
 .glass h3 { font-size: 1.05rem; font-weight: 600; margin: 0 0 14px 0; padding: 0; color: var(--mist); }
 
 /* En-tête */
-.masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px;
-  flex-wrap: wrap; margin-bottom: 22px; }
-.masthead h1 { font-size: clamp(1.9rem, 3.4vw, 2.8rem); font-weight: 700; line-height: 1.05;
-  margin: 0; padding: 0; max-width: 20ch; }
-.masthead p { color: var(--mist); margin: 10px 0 0 0; max-width: 60ch; font-size: 1rem; line-height: 1.5; }
-.live { display: inline-flex; align-items: center; gap: 10px; padding: 9px 16px; border-radius: 999px;
+.masthead h1 { font-size: clamp(1.7rem, 3vw, 2.4rem); font-weight: 700; line-height: 1.1; margin: 0; padding: 0; }
+.masthead p { color: var(--mist); margin: 8px 0 0 0; max-width: 72ch; font-size: 1rem; line-height: 1.5; }
+.st-key-topbar { margin-bottom: 14px; }
+.st-key-tools { align-items: center; justify-content: flex-end; }
+.st-key-tools [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.live { display: inline-flex; align-items: center; gap: 10px; padding: 8px 16px; border-radius: 999px;
   background: var(--glass-strong); border: 1px solid var(--edge); backdrop-filter: var(--blur);
   -webkit-backdrop-filter: var(--blur); font-size: .9rem; color: var(--frost); white-space: nowrap; }
 .live i { width: 9px; height: 9px; border-radius: 50%; background: var(--lens);
@@ -94,9 +96,9 @@ header[data-testid="stHeader"] { background: transparent; }
 
 /* Verdict */
 .verdict { display: grid; grid-template-columns: 1fr auto; gap: 18px 28px; align-items: center; }
-.verdict .code { font-family: var(--display); font-size: clamp(2.6rem, 5vw, 3.6rem); font-weight: 700;
-  line-height: 1; color: var(--frost); }
-.verdict .name { color: var(--mist); font-size: 1.05rem; margin-top: 6px; }
+.verdict .name { font-family: var(--display); font-size: clamp(1.7rem, 3vw, 2.3rem); font-weight: 700;
+  line-height: 1.1; color: var(--frost); overflow-wrap: anywhere; }
+.verdict .code { color: var(--mist); font-size: .95rem; margin-bottom: 6px; }
 .status { display: inline-block; margin-top: 14px; padding: 6px 14px; border-radius: 999px;
   font-weight: 600; font-size: .92rem; border: 1px solid currentColor; background: rgba(0,0,0,.18); }
 .note { margin-top: 12px; color: var(--frost); font-size: .95rem; line-height: 1.5; max-width: 52ch; }
@@ -120,23 +122,35 @@ header[data-testid="stHeader"] { background: transparent; }
 .prow .v { grid-row: 1 / span 2; grid-column: 3; text-align: right; font-variant-numeric: tabular-nums;
   color: var(--frost); }
 
-/* Parcours entre agents (une vraie séquence : numérotée) */
-.agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
-.agent { border-radius: 18px; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge);
+/* Les agents : un seul panneau, une colonne par agent */
+.agents { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 4px 0 20px; padding: 0;
+  border-radius: 20px; overflow: hidden; background: var(--glass); border: 1px solid var(--edge);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
-.agent .k { color: var(--mist); font-size: .8rem; }
-.agent .a { font-weight: 600; color: var(--frost); margin-top: 2px; }
-.agent .s { font-size: .85rem; margin-top: 4px; color: var(--mist); }
-.agent.ok .s { color: var(--lens); }
-.agent.re .s { color: var(--amber); }
-.agent.bad .s { color: var(--danger); }
-.agent.idle { opacity: .6; }
+.agent { position: relative; padding: 14px 16px 14px 18px; box-shadow: -1px -1px 0 rgba(255,255,255,.09); }
+.agent::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--c, transparent); }
+.agent .a { font-weight: 600; color: var(--frost); overflow-wrap: anywhere; }
+.agent .r { color: var(--mist); font-size: .82rem; line-height: 1.35; margin-top: 2px; }
+.agent .s { font-size: .86rem; line-height: 1.35; margin-top: 8px; color: var(--c, var(--mist)); }
+.agent.ok { --c: var(--lens); }
+.agent.re { --c: var(--amber); }
+.agent.bad { --c: var(--danger); }
+
+/* Avis */
+.st-key-review, .st-key-review_state { background: linear-gradient(145deg, rgba(94,234,212,.13), var(--glass));
+  border: 1px solid rgba(94,234,212,.34); border-radius: 24px; padding: 20px 24px; margin-bottom: 4px;
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+.ask b { display: block; font-family: var(--display); font-size: 1.25rem; font-weight: 700; color: var(--frost); }
+.ask span { display: block; color: var(--mist); font-size: .92rem; line-height: 1.5; margin-top: 4px; max-width: 64ch; }
+.st-key-review [data-testid="stMarkdownContainer"], .st-key-review_state [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.compare { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 26px; align-items: baseline;
+  margin: 6px 0 10px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.10); font-size: .95rem; }
+.compare .h { color: var(--mist); font-size: .85rem; }
+.compare .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--frost); }
+.compare .up { color: var(--lens); font-weight: 600; }
+.compare .down { color: var(--amber); font-weight: 600; }
 
 /* Carte de chaleur */
-.heat { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
-.heat figure { margin: 0; }
 .heat img { width: 100%; border-radius: 14px; display: block; }
-.heat figcaption { color: var(--mist); font-size: .85rem; margin-top: 8px; }
 .heat-scale { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--mist); font-size: .85rem; }
 .heat-scale i { flex: 0 1 180px; height: 8px; border-radius: 999px;
   background: linear-gradient(90deg, #4662D7, #1AE4B6, #FABA39, #E4460A, #7A0403); }
@@ -148,14 +162,22 @@ header[data-testid="stHeader"] { background: transparent; }
   background: var(--glass); border: 1px solid var(--edge); border-left: 4px solid var(--c, var(--lens));
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); color: var(--frost); }
 
-.empty { text-align: center; padding: 64px 24px; color: var(--mist); line-height: 1.5; }
+.empty { text-align: center; text-wrap: balance; padding: 88px 24px; color: var(--mist); line-height: 1.5; }
 .empty b { display: block; color: var(--frost); font-family: var(--display); font-size: 1.35rem;
   font-weight: 600; margin-bottom: 6px; }
 .disclaimer { font-size: .82rem; color: var(--mist); text-align: center; margin: 36px 0 8px; }
 
 /* Widgets Streamlit passés au verre */
-section[data-testid="stSidebar"] > div { background: rgba(10, 20, 23, 0.55);
-  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); border-right: 1px solid var(--edge); }
+[data-testid="stPopoverBody"] { background: #13252B; border: 1px solid var(--edge); border-radius: 20px; }
+[data-testid="stPopover"] button { border-radius: 999px; border: 1px solid var(--edge); background: var(--glass-strong); }
+/* Le bouton et la consigne du sélecteur de fichier sont en anglais dans Streamlit */
+[data-testid="stFileUploaderDropzone"] button { border-radius: 999px; }
+[data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p,
+[data-testid="stFileUploaderDropzoneInstructions"] span { font-size: 0; }
+[data-testid="stFileUploaderDropzone"] button [data-testid="stMarkdownContainer"] p::after {
+  content: "Choisir une image"; font-size: .95rem; }
+[data-testid="stFileUploaderDropzoneInstructions"] span::after { content: "ou déposez-la ici, 20 Mo au plus";
+  font-size: .85rem; color: var(--mist); }
 [data-testid="stFileUploaderDropzone"] { background: var(--glass); border: 1.5px dashed rgba(94,234,212,.45);
   border-radius: 20px; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 [role="tablist"] { gap: 6px; background: var(--glass); border: 1px solid var(--edge) !important;
@@ -177,10 +199,18 @@ button:focus-visible, [role="tab"]:focus-visible, input:focus-visible {
   outline: 2px solid var(--lens) !important; outline-offset: 3px; }
 [data-testid="stExpander"] details { background: var(--glass); border: 1px solid var(--edge); border-radius: 18px;
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+[data-testid="stVegaLiteChart"] { mix-blend-mode: lighten; }  /* efface le fond opaque des graphiques */
 [data-testid="stDataFrame"] { border-radius: 14px; overflow: hidden; }
 
 @media (max-width: 760px) {
   .verdict { grid-template-columns: 1fr; }
+  .block-container { padding: 1.5rem 1rem 1rem; }
+  .st-key-tools { justify-content: flex-start; }
+}
+@media (max-width: 1000px) { .agents { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [role="tablist"] { width: 100%; box-sizing: border-box; border-radius: 20px; flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .lens-ring { animation: settle 1.6s cubic-bezier(.2,.7,.2,1) 1; }
@@ -196,11 +226,18 @@ def inject_css() -> None:
     st.markdown(css, unsafe_allow_html=True)
 
 
-def masthead(title: str, subtitle: str, live: bool, live_text: str) -> str:
-    cls = "live" if live else "live off"
-    return (f'<div class="masthead"><div><h1>{html.escape(title)}</h1>'
-            f'<p>{html.escape(subtitle)}</p></div>'
-            f'<div class="{cls}" role="status"><i aria-hidden="true"></i>{html.escape(live_text)}</div></div>')
+def number(value: float, digits: int = 1) -> str:
+    """Nombre au format français (virgule décimale)."""
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
+def masthead(title: str, subtitle: str) -> str:
+    return f'<div class="masthead"><h1>{html.escape(title)}</h1><p>{html.escape(subtitle)}</p></div>'
+
+
+def live_pill(live: bool, text: str) -> str:
+    return (f'<div class="live{"" if live else " off"}" role="status"><i aria-hidden="true"></i>'
+            f'{html.escape(text)}</div>')
 
 
 def lens(image_bytes: bytes = None, mime: str = "image/jpeg", caption: str = "",
@@ -210,7 +247,7 @@ def lens(image_bytes: bytes = None, mime: str = "image/jpeg", caption: str = "",
         b64 = base64.b64encode(image_bytes).decode()
         inner = f'<img src="data:{mime};base64,{b64}" alt="Image analysée : {html.escape(caption)}">'
     else:
-        inner = '<div class="lens-empty">Déposez une image dermatoscopique ci-dessous</div>'
+        inner = '<div class="lens-empty">Votre image apparaîtra ici</div>'
     ring_html = f'<div class="lens-ring" style="--ring:{ring}"></div>' if ring else ""
     cap = f'<div class="lens-caption">{html.escape(caption)}</div>' if caption else ""
     return f'<div class="glass lens-wrap"><div class="lens">{inner}{ring_html}</div>{cap}</div>'
@@ -238,10 +275,11 @@ def verdict(code: str, name: str, status_text: str, status_color: str, note: str
     facts_html = "".join(f'<div class="fact"><b>{html.escape(v)}</b><span>{html.escape(k)}</span></div>'
                          for k, v in facts)
     return (f'<div class="glass"><div class="verdict"><div>'
-            f'<div class="code">{html.escape(code)}</div><div class="name">{html.escape(name)}</div>'
+            f'<div class="code">Classe prédite : {html.escape(code)}</div>'
+            f'<div class="name">{html.escape(name)}</div>'
             f'<span class="status" style="color:{status_color}">{html.escape(status_text)}</span>'
             f'<div class="note">{html.escape(note)}</div></div>'
-            f'{gauge(score, LEVEL_COLORS.get(level, LENS), f"Confiance floue sur 100, niveau {level}")}'
+            f'{gauge(score, LEVEL_COLORS.get(level, LENS), f"Confiance sur 100, niveau {level} ({LEVEL_NAMES.get(level, level)})")}'
             f'<div class="facts">{facts_html}</div></div></div>')
 
 
@@ -262,14 +300,12 @@ def prob_bars(probabilities: dict, labels: dict) -> str:
             f'<div class="prow{top}"><div class="c">{html.escape(code)}</div>'
             f'<div class="n">{html.escape(labels.get(code, ""))}</div>'
             f'<div class="t"><div class="f" style="width:{p * 100:.1f}%"></div></div>'
-            f'<div class="v">{p * 100:.1f} %</div></div>')
+            f'<div class="v">{number(p * 100)}\u00a0%</div></div>')
     return '<div class="glass"><h3>Probabilités du CNN pour les 7 classes</h3>' + "".join(rows) + "</div>"
 
 
-def heatmap_panel(image_bytes: bytes, mime: str, overlay_jpg: bytes, code: str,
-                  edge: bool, simulated: bool) -> str:
-    """Image d'origine et carte Grad-CAM côte à côte, avec légende."""
-    original = f"data:{mime};base64,{base64.b64encode(image_bytes).decode()}"
+def heatmap_panel(overlay_jpg: bytes, code: str, edge: bool, simulated: bool) -> str:
+    """Carte Grad-CAM superposée à l'image entière, avec légende."""
     heat = f"data:image/jpeg;base64,{base64.b64encode(overlay_jpg).decode()}"
     code = html.escape(code)
     if simulated:
@@ -280,35 +316,53 @@ def heatmap_panel(image_bytes: bytes, mime: str, overlay_jpg: bytes, code: str,
     else:
         text = f"Les zones chaudes ont le plus compté pour la classe {code}."
     cls = "heat-note edge" if edge and not simulated else "heat-note"
-    return (f'<div class="glass"><h3>Ce que le CNN a regardé</h3><div class="heat">'
-            f'<figure><img src="{original}" alt="Image d\'origine"><figcaption>Image d\'origine</figcaption></figure>'
-            f'<figure><img src="{heat}" alt="Carte de chaleur Grad-CAM pour la classe {code}">'
-            f'<figcaption>Carte Grad-CAM, classe {code}</figcaption></figure></div>'
+    return (f'<div class="glass heat"><h3>Ce que le CNN a regardé (Grad-CAM)</h3>'
+            f'<img src="{heat}" alt="Carte de chaleur Grad-CAM pour la classe {code}">'
             f'<div class="heat-scale"><span>faible</span><i aria-hidden="true"></i><span>forte</span></div>'
             f'<div class="{cls}">{text}</div></div>')
 
 
-def agents_track(state: str = "idle", reanalysed: bool = False, explained: bool = False) -> str:
-    """Les 5 étapes du SMA. state : idle | done | rejected | error."""
-    steps = [("Agent Qualité", "Contrôle et prétraitement"),
-             ("Agent Classification", "CNN EfficientNetB0"),
-             ("Agent Décision", "Logique floue"),
-             ("Agent Explicabilité", "Carte Grad-CAM"),
-             ("Coordinateur", "Résultat final")]
-    out = []
-    for i, (agent, idle_text) in enumerate(steps):
-        if state == "idle":
-            cls, text = "idle", idle_text
-        elif state == "rejected":
-            cls, text = ("bad", "Image refusée") if i == 0 else ("idle", "Non sollicité")
-        elif state == "error":
-            cls, text = "bad", "Interrompu"
-        else:
-            cls, text = "ok", "Terminé"
-            if i == 2 and reanalysed:
-                cls, text = "re", "A demandé une réanalyse"
-            if i == 3:
-                cls, text = ("ok", "Carte prête") if explained else ("idle", "Pas de carte")
-        out.append(f'<div class="agent {cls}"><div class="k">Étape {i + 1}</div>'
-                   f'<div class="a">{agent}</div><div class="s">{text}</div></div>')
-    return '<div class="agents">' + "".join(out) + "</div>"
+def ask(title: str, text: str) -> str:
+    return f'<div class="ask"><b>{html.escape(title)}</b><span>{html.escape(text)}</span></div>'
+
+
+def compare(rows: list) -> str:
+    """Tableau avant / après. rows : (libellé, avant, après, sens) avec sens > 0, 0 ou < 0."""
+    cells = ['<div class="h">Mesure</div><div class="h v">Avant</div><div class="h v">Après</div>']
+    for label, before, after, way in rows:
+        cls = "up" if way > 0 else "down" if way < 0 else ""
+        cells.append(f'<div>{html.escape(label)}</div><div class="v">{html.escape(before)}</div>'
+                     f'<div class="v {cls}">{html.escape(after)}</div>')
+    return f'<div class="compare">{"".join(cells)}</div>'
+
+
+AGENTS = [("Coordinateur", "Distribue les tâches"),
+          ("Qualité", "Contrôle l'image"),
+          ("Classification", "CNN EfficientNetB0"),
+          ("Décision", "Logique floue"),
+          ("Explicabilité", "Carte Grad-CAM"),
+          ("Apprentissage", "Apprend de vos avis")]
+
+
+def agents_track(state: str = "idle", reanalysed: bool = False, explained: bool = False,
+                 learning: tuple = None) -> str:
+    """Les 6 agents et ce que chacun a fait. state : idle | done | rejected | error.
+
+    learning : (classe CSS, texte) pour l'agent Apprentissage, une fois l'avis donné.
+    """
+    skipped = ("", "Non sollicité")
+    if state == "done":
+        done = [("ok", "Résultat envoyé"), ("ok", "Image acceptée"), ("ok", "Image classée"),
+                ("re", "A demandé une réanalyse") if reanalysed else ("ok", "Confiance évaluée"),
+                ("ok", "Carte prête") if explained else ("", "Pas de carte"),
+                learning or ("", "Attend votre avis")]
+    elif state == "rejected":
+        done = [("ok", "Traitement arrêté"), ("bad", "Image refusée")] + [skipped] * 4
+    elif state == "error":
+        done = [("bad", "Analyse interrompue")] + [("", "Sans réponse")] * 5
+    else:
+        done = [("", "En attente")] * 6
+    return '<div class="agents">' + "".join(
+        f'<div class="agent {cls}"><div class="a">{name}</div><div class="r">{role}</div>'
+        f'<div class="s">{text}</div></div>'
+        for (name, role), (cls, text) in zip(AGENTS, done)) + "</div>"

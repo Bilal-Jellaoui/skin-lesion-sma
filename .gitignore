@@ -241,3 +241,6 @@ results/test_images/
 results/messages_log.jsonl
 
 server.db*
+
+# Avis des utilisateurs (images et corrections apprises)
+results/reviews/
