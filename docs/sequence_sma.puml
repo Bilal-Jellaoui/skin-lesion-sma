@@ -1,7 +1,7 @@
 @startuml sequence_sma
 ' Diagramme UML de séquence des messages du SMA (Groupe 12)
 ' Source : agents/coordinator.py, agents/quality_agent.py, agents/classification_agent.py,
-'          agents/decision_agent.py, agents/client.py, docs/messages.md
+'          agents/decision_agent.py, agents/explainability_agent.py, agents/client.py, docs/messages.md
 ' Rendu  : java -jar plantuml.jar -charset UTF-8 -tpng sequence_sma.puml
 skinparam dpi 150
 skinparam defaultFontName Arial
@@ -29,6 +29,7 @@ participant "CoordinatorAgent" as C
 participant "QualityAgent" as Q
 participant "ClassificationAgent\n(CNN EfficientNetB0)" as K
 participant "DecisionAgent\n(logique floue)" as D
+participant "ExplainabilityAgent\n(Grad-CAM)" as X
 
 U -> I : charge une image,\nclique « Analyser »
 I -> C : <b>request</b> ANALYZE_IMAGE\n{image_path}
@@ -49,6 +50,8 @@ else image valide
   K --> C : <b>inform</b> PREDICTION_RESULT\n{predicted_class, probabilities}
   deactivate K
 
+  C ->> X : <b>request</b> GENERATE_HEATMAP (sans attendre)\n{preprocessed_path, target_class}
+  activate X
   C -> D : <b>request</b> EVALUATE_CONFIDENCE\n{probabilities, quality_score, allow_reanalyze=true}
   activate D
   D -> D : inférence floue\n(p1, marge, qualité)\n→ confiance [0, 100]
@@ -70,8 +73,12 @@ else image valide
     deactivate D
   end
 
-  C --> I : <b>inform</b> FINAL_RESULT\n{predicted_class, probabilities, confidence,\nlevel, status, quality_score, reanalyzed, warning?}
-  I --> U : classe, probabilités,\nconfiance, statut,\njournal des messages
+  X --> C : <b>inform</b> HEATMAP_RESULT\n{heatmap_path, target_class, edge_attention}
+  deactivate X
+  note right of C : calcul en parallèle de la décision ;\nnouvelle demande si la réanalyse change la classe ;\nsans réponse sous 4 s : résultat envoyé sans carte
+
+  C --> I : <b>inform</b> FINAL_RESULT\n{predicted_class, probabilities, confidence,\nlevel, status, quality_score, reanalyzed, warning?, heatmap?}
+  I --> U : classe, probabilités,\nconfiance, statut,\ncarte de chaleur, journal des messages
 end
 
 group Cas d'erreur (à n'importe quelle étape)

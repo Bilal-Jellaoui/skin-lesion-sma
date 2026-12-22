@@ -11,6 +11,7 @@ import spade
 from agents import config
 from agents.classification_agent import ClassificationAgent
 from agents.coordinator import CoordinatorAgent
+from agents.explainability_agent import ExplainabilityAgent
 from agents.quality_agent import QualityAgent
 
 
@@ -26,7 +27,9 @@ def build_agents(mock_cnn: bool, mock_decision: bool) -> dict:
         "quality": QualityAgent(config.QUALITY_JID, config.PASSWORD),
         "classification": ClassificationAgent(config.CLASSIFICATION_JID,
                                               config.PASSWORD, mock=mock_cnn),
-        }
+        "explainability": ExplainabilityAgent(config.EXPLAINABILITY_JID,
+                                              config.PASSWORD, mock=mock_cnn),
+    }
 
 
 async def main(mock_cnn: bool, mock_decision: bool):

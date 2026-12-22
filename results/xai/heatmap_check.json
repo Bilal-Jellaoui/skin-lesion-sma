@@ -1,0 +1,51 @@
+{
+  "cadre_du_bord": 0.15,
+  "alerte_bord_val": {
+    "images_absentes": 0,
+    "images": 1532,
+    "toutes": {
+      "alertes": 58,
+      "erreurs_avec_alerte": 24,
+      "taux_erreur_avec_alerte": 0.414,
+      "sans_alerte": 1474,
+      "taux_erreur_sans_alerte": 0.168
+    },
+    "decisions_CLAIR": {
+      "alertes": 24,
+      "erreurs_avec_alerte": 8,
+      "taux_erreur_avec_alerte": 0.333,
+      "sans_alerte": 1222,
+      "taux_erreur_sans_alerte": 0.107
+    }
+  },
+  "alerte_bord_test": {
+    "images_absentes": 0,
+    "images": 1502,
+    "toutes": {
+      "alertes": 71,
+      "erreurs_avec_alerte": 32,
+      "taux_erreur_avec_alerte": 0.451,
+      "sans_alerte": 1431,
+      "taux_erreur_sans_alerte": 0.161
+    },
+    "decisions_CLAIR": {
+      "alertes": 32,
+      "erreurs_avec_alerte": 9,
+      "taux_erreur_avec_alerte": 0.281,
+      "sans_alerte": 1199,
+      "taux_erreur_sans_alerte": 0.116
+    }
+  },
+  "fidelite_test": {
+    "images": 191,
+    "part_effacee": 0.15,
+    "p_moyenne_avant": 0.733,
+    "chute_moyenne": {
+      "zone_chaude": 0.419,
+      "disque_central": 0.392,
+      "zone_au_hasard": 0.146
+    },
+    "chute_plus_forte_que_au_hasard": 0.901,
+    "chute_plus_forte_que_disque": 0.545
+  }
+}

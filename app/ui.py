@@ -121,7 +121,7 @@ header[data-testid="stHeader"] { background: transparent; }
   color: var(--frost); }
 
 /* Parcours entre agents (une vraie séquence : numérotée) */
-.agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
 .agent { border-radius: 18px; padding: 12px 14px; background: var(--glass); border: 1px solid var(--edge);
   backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
 .agent .k { color: var(--mist); font-size: .8rem; }
@@ -131,6 +131,17 @@ header[data-testid="stHeader"] { background: transparent; }
 .agent.re .s { color: var(--amber); }
 .agent.bad .s { color: var(--danger); }
 .agent.idle { opacity: .6; }
+
+/* Carte de chaleur */
+.heat { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+.heat figure { margin: 0; }
+.heat img { width: 100%; border-radius: 14px; display: block; }
+.heat figcaption { color: var(--mist); font-size: .85rem; margin-top: 8px; }
+.heat-scale { display: flex; align-items: center; gap: 10px; margin-top: 14px; color: var(--mist); font-size: .85rem; }
+.heat-scale i { flex: 0 1 180px; height: 8px; border-radius: 999px;
+  background: linear-gradient(90deg, #4662D7, #1AE4B6, #FABA39, #E4460A, #7A0403); }
+.heat-note { margin-top: 12px; line-height: 1.5; color: var(--frost); }
+.heat-note.edge { color: var(--amber); }
 
 /* Message court */
 .notice { border-radius: 18px; padding: 14px 18px; margin-bottom: 16px; line-height: 1.5;
@@ -255,11 +266,34 @@ def prob_bars(probabilities: dict, labels: dict) -> str:
     return '<div class="glass"><h3>Probabilités du CNN pour les 7 classes</h3>' + "".join(rows) + "</div>"
 
 
-def agents_track(state: str = "idle", reanalysed: bool = False) -> str:
-    """Les 4 étapes du SMA. state : idle | done | rejected | error."""
+def heatmap_panel(image_bytes: bytes, mime: str, overlay_jpg: bytes, code: str,
+                  edge: bool, simulated: bool) -> str:
+    """Image d'origine et carte Grad-CAM côte à côte, avec légende."""
+    original = f"data:{mime};base64,{base64.b64encode(image_bytes).decode()}"
+    heat = f"data:image/jpeg;base64,{base64.b64encode(overlay_jpg).decode()}"
+    code = html.escape(code)
+    if simulated:
+        text = "Carte simulée : les agents tournent avec un CNN simulé."
+    elif edge:
+        text = ("Attention : le CNN s'est surtout appuyé sur le bord de l'image, peut-être pas sur "
+                "la lésion. Vérifiez le cadrage avant de vous fier au résultat.")
+    else:
+        text = f"Les zones chaudes ont le plus compté pour la classe {code}."
+    cls = "heat-note edge" if edge and not simulated else "heat-note"
+    return (f'<div class="glass"><h3>Ce que le CNN a regardé</h3><div class="heat">'
+            f'<figure><img src="{original}" alt="Image d\'origine"><figcaption>Image d\'origine</figcaption></figure>'
+            f'<figure><img src="{heat}" alt="Carte de chaleur Grad-CAM pour la classe {code}">'
+            f'<figcaption>Carte Grad-CAM, classe {code}</figcaption></figure></div>'
+            f'<div class="heat-scale"><span>faible</span><i aria-hidden="true"></i><span>forte</span></div>'
+            f'<div class="{cls}">{text}</div></div>')
+
+
+def agents_track(state: str = "idle", reanalysed: bool = False, explained: bool = False) -> str:
+    """Les 5 étapes du SMA. state : idle | done | rejected | error."""
     steps = [("Agent Qualité", "Contrôle et prétraitement"),
              ("Agent Classification", "CNN EfficientNetB0"),
              ("Agent Décision", "Logique floue"),
+             ("Agent Explicabilité", "Carte Grad-CAM"),
              ("Coordinateur", "Résultat final")]
     out = []
     for i, (agent, idle_text) in enumerate(steps):
@@ -273,6 +307,8 @@ def agents_track(state: str = "idle", reanalysed: bool = False) -> str:
             cls, text = "ok", "Terminé"
             if i == 2 and reanalysed:
                 cls, text = "re", "A demandé une réanalyse"
+            if i == 3:
+                cls, text = ("ok", "Carte prête") if explained else ("idle", "Pas de carte")
         out.append(f'<div class="agent {cls}"><div class="k">Étape {i + 1}</div>'
                    f'<div class="a">{agent}</div><div class="s">{text}</div></div>')
     return '<div class="agents">' + "".join(out) + "</div>"

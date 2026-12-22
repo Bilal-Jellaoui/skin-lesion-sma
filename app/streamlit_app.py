@@ -13,7 +13,7 @@ import streamlit as st
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 from app import ui  # noqa: E402
-from app.backend import CLASS_LABELS, SCENARIOS, analyze, sma_status  # noqa: E402
+from app.backend import CLASS_LABELS, SCENARIOS, analyze, heatmap_overlay, sma_status  # noqa: E402
 from fuzzy.fuzzy_system import RULES, compute_confidence, membership_curves  # noqa: E402
 
 st.set_page_config(page_title="Lésions cutanées · SMA", page_icon="🔬", layout="wide")
@@ -62,8 +62,8 @@ with st.sidebar:
 live = real_sma and not demo
 st.markdown(
     ui.masthead("Classification des lésions cutanées",
-                "Quatre agents examinent l'image tour à tour : qualité, classification par CNN, "
-                "puis décision par logique floue.",
+                "Cinq agents examinent l'image : qualité, classification par CNN, décision par "
+                "logique floue et explication visuelle.",
                 live, "Agents connectés" if live else "Mode démonstration"),
     unsafe_allow_html=True)
 
@@ -95,6 +95,9 @@ with tab_analyse:
                 result = analyze(path, demo=demo, scenario=scenario)
         finally:
             os.unlink(path)
+        heatmap = result.get("heatmap")
+        st.session_state["overlay"] = (heatmap_overlay(uploaded.getvalue(), heatmap["heatmap_path"])
+                                       if heatmap else None)
         st.session_state["result"] = result
         st.session_state["result_key"] = file_key
         if result.get("valid"):
@@ -139,7 +142,8 @@ with tab_analyse:
                                       "Essayez une image plus nette et bien éclairée.", ui.DANGER),
                             unsafe_allow_html=True)
             else:
-                st.markdown(ui.agents_track("done", result.get("reanalysed", False)),
+                st.markdown(ui.agents_track("done", result.get("reanalysed", False),
+                                            bool(result.get("heatmap"))),
                             unsafe_allow_html=True)
                 if result.get("demo"):
                     st.markdown(ui.notice("Mode démonstration : probabilités simulées, logique floue réelle.",
@@ -164,6 +168,12 @@ with tab_analyse:
                                        ui.LENS if clair else ui.AMBER, note,
                                        result["confidence_score"], result["level"], facts),
                             unsafe_allow_html=True)
+                heatmap = result.get("heatmap")
+                if heatmap and st.session_state.get("overlay"):
+                    st.markdown(ui.heatmap_panel(
+                        uploaded.getvalue(), uploaded.type or "image/jpeg",
+                        st.session_state["overlay"], code, heatmap.get("edge_attention", False),
+                        heatmap.get("simulated", False)), unsafe_allow_html=True)
                 st.markdown(ui.prob_bars(result["probabilities"], CLASS_LABELS),
                             unsafe_allow_html=True)
 
@@ -252,15 +262,17 @@ with tab_archi:
 | **QualityAgent** | Contrôle la qualité de l'image et la prétraite ; peut la refuser | Score de qualité ou rejet |
 | **ClassificationAgent** | Classe l'image avec un CNN (EfficientNetB0) | Probabilités des 7 classes |
 | **DecisionAgent** | Évalue la confiance par logique floue ; peut demander une réanalyse | Confiance, niveau, statut |
+| **ExplainabilityAgent** | Montre les zones de l'image qui ont compté pour le CNN (Grad-CAM) | Carte de chaleur, alerte si le CNN regarde le bord |
 """)
     st.markdown("### Déroulement")
-    st.markdown(ui.agents_track("done", True), unsafe_allow_html=True)
+    st.markdown(ui.agents_track("done", True, True), unsafe_allow_html=True)
     st.markdown("""
 1. Le coordinateur reçoit l'image et demande un contrôle de qualité.
 2. Si l'image est valide, il demande la classification au CNN.
-3. Il transmet les probabilités et la qualité à l'agent Décision.
+3. Il transmet les probabilités et la qualité à l'agent Décision et, en parallèle, demande
+   une carte de chaleur à l'agent Explicabilité.
 4. Si la décision est incertaine, une seconde analyse est lancée (une seule fois).
-5. Le résultat final est renvoyé à l'interface.
+5. Le résultat final est renvoyé à l'interface, avec la carte si elle est disponible.
 """)
     st.markdown("### Les 7 classes (HAM10000)")
     st.dataframe(pd.DataFrame(list(CLASS_LABELS.items()), columns=["Code", "Classe"]),

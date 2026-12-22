@@ -21,6 +21,7 @@ Tant que le SMA n'est pas pret, `analyze_demo` produit un resultat de demonstrat
 (probabilites simulees) mais utilise le VRAI systeme flou.
 """
 import hashlib
+import io
 
 import numpy as np
 from PIL import Image
@@ -82,6 +83,22 @@ def analyze(image_path: str, demo: bool = False, scenario: str = "auto") -> dict
     return analyze_demo(image_path, scenario)
 
 
+def heatmap_overlay(image_bytes: bytes, heatmap_path: str):
+    """Carte Grad-CAM superposée à l'image d'origine (JPEG), ou None si elle est illisible."""
+    import cv2
+
+    from explainability.gradcam import overlay
+    try:
+        heat = np.asarray(Image.open(heatmap_path).convert("L"), dtype=np.float32) / 255.0
+        img = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+    except (OSError, ValueError):
+        return None
+    img.thumbnail((900, 900))
+    blended = overlay(np.asarray(img), heat)
+    ok, jpg = cv2.imencode(".jpg", blended[..., ::-1], [cv2.IMWRITE_JPEG_QUALITY, 90])
+    return jpg.tobytes() if ok else None
+
+
 def _read_journal(conversation_id: str) -> tuple:
     """Journal des messages (une ligne par message envoye) + contenu du dernier DECISION_RESULT."""
     from agents.protocol import read_log
@@ -108,6 +125,7 @@ def _from_client(res: dict) -> dict:
             "p1": decision.get("p1"), "margin": decision.get("margin"),
             "messages_log": journal, "reanalysed": bool(c.get("reanalyzed", False)),
             "warning": c.get("warning") or decision.get("warning"),
+            "heatmap": c.get("heatmap"),  # None si l'agent Explicabilité n'a pas répondu
         }
     if kind == "IMAGE_REJECTED":
         return {"valid": False, "reason": c.get("reason", "image refusée"), "messages_log": journal}
